@@ -6,7 +6,7 @@ import 'package:nursing_adventure/arcade/arcade_models.dart';
 import 'package:nursing_adventure/arcade/weapon_system.dart';
 import 'package:nursing_adventure/main.dart';
 import 'package:nursing_adventure/models/game_progress.dart';
-import 'package:nursing_adventure/models/gastro_question.dart';
+import 'package:nursing_adventure/models/gastro_quest_content.dart';
 import 'package:nursing_adventure/screens/capsule_warriors_revision_stage_screen.dart';
 import 'package:nursing_adventure/screens/capsule_warriors_world_select_screen.dart';
 import 'package:nursing_adventure/services/storage_service.dart';
@@ -268,17 +268,24 @@ void main() {
         stageId: 4,
       );
 
-      // Complete all 7 original stages with specific mistakes [2, 11]
+      // Complete all 7 original stages with specific mistakes [2, 5]
       for (int s = 1; s <= 7; s++) {
         final ctrl = ArcadeGameController(level: s, progress: p);
         ctrl.start();
         for (final cp in ctrl.checkpoints) {
-          ctrl.activeCheckpoint = cp;
-          final bool makeMistake = cp.question.id == 2 || cp.question.id == 11;
-          final optIdx = makeMistake
-              ? (cp.question.correctOptionIndex + 1) % cp.question.options.length
-              : cp.question.correctOptionIndex;
-          ctrl.answerCheckpoint(selectedOptionIndex: optIdx, isCorrect: !makeMistake);
+          if (cp.isInfo) {
+            ctrl.activeInfoCheckpoint = cp;
+            ctrl.activeInfoCard = cp.infoCard;
+            ctrl.completeInfoCard();
+          } else {
+            ctrl.activeCheckpoint = cp;
+            final q = cp.question!;
+            final bool makeMistake = q.id == 2 || q.id == 5;
+            final optIdx = makeMistake
+                ? (q.correctOptionIndex + 1) % q.options.length
+                : q.correctOptionIndex;
+            ctrl.answerCheckpoint(selectedOptionIndex: optIdx, isCorrect: !makeMistake);
+          }
         }
         ctrl.answerBossQuestion(
           questionId: ctrl.boss.challengeQuestions.first.id,
@@ -294,24 +301,25 @@ void main() {
       expect(p.isRevisionStageUnlocked(1), true);
       expect(p.isRevisionStageUnlocked(2), false);
       expect(p.activePendingRevision, 1);
-      expect(p.getMistakesForCycle(1), unorderedEquals([2, 11]));
+      expect(p.getMistakesForCycle(1), unorderedEquals([2, 5]));
 
       final originalStage1Score = p.stageResults[1]!.score;
       final originalStage1Stars = p.stageResults[1]!.stars;
 
-      // Run Special Revision Stage -> asks ONLY Nadia's missed questions [2, 11] with original text & answers
+      // Run Special Revision Stage -> asks ONLY Nadia's missed questions [2, 5] with original text & answers
       final revCtrl = ArcadeGameController(
         level: 7,
         revisionNumber: 1,
         progress: p,
       );
       expect(revCtrl.isRevisionStage, true);
-      expect(revCtrl.checkpoints.map((c) => c.question.id).toList(), [2, 11]);
+      expect(revCtrl.checkpoints.map((c) => c.question!.id).toList(), [2, 5]);
       for (final cp in revCtrl.checkpoints) {
-        final original = allGastroQuestions.firstWhere((q) => q.id == cp.question.id);
-        expect(cp.question.questionText, original.questionText);
-        expect(cp.question.correctOptionIndex, original.correctOptionIndex);
-        expect(cp.question.options, original.options);
+        final q = cp.question!;
+        final original = gastroQuestQuestions.firstWhere((item) => item.id == q.id);
+        expect(q.questionText, original.questionText);
+        expect(q.correctOptionIndex, original.correctOptionIndex);
+        expect(q.options, original.options);
       }
 
       // Master both missed questions in the Revision Stage
@@ -319,7 +327,7 @@ void main() {
       for (final cp in revCtrl.checkpoints) {
         revCtrl.activeCheckpoint = cp;
         revCtrl.answerCheckpoint(
-          selectedOptionIndex: cp.question.correctOptionIndex,
+          selectedOptionIndex: cp.question!.correctOptionIndex,
           isCorrect: true,
         );
       }
@@ -346,11 +354,17 @@ void main() {
         final ctrl = ArcadeGameController(level: s, progress: perfectPlayer);
         ctrl.start();
         for (final cp in ctrl.checkpoints) {
-          ctrl.activeCheckpoint = cp;
-          ctrl.answerCheckpoint(
-            selectedOptionIndex: cp.question.correctOptionIndex,
-            isCorrect: true,
-          );
+          if (cp.isInfo) {
+            ctrl.activeInfoCheckpoint = cp;
+            ctrl.activeInfoCard = cp.infoCard;
+            ctrl.completeInfoCard();
+          } else {
+            ctrl.activeCheckpoint = cp;
+            ctrl.answerCheckpoint(
+              selectedOptionIndex: cp.question!.correctOptionIndex,
+              isCorrect: true,
+            );
+          }
         }
         ctrl.answerBossQuestion(
           questionId: ctrl.boss.challengeQuestions.first.id,

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../audio/audio_service.dart';
 import '../models/game_progress.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_question.dart';
 import '../models/gastro_world.dart';
 import '../services/storage_service.dart';
@@ -44,7 +45,7 @@ class _CapsuleWarriorsReviewScreenState
   }
 
   List<GastroQuestion> get _filteredQuestions {
-    return allGastroQuestions.where((q) {
+    return gastroQuestQuestions.where((q) {
       if (_selectedWorldFilter != 0 && q.worldId != _selectedWorldFilter) {
         return false;
       }
@@ -62,20 +63,33 @@ class _CapsuleWarriorsReviewScreenState
     }).toList();
   }
 
+  List<GastroInfoCard> get _filteredInfos {
+    if (_filter != 'ALL') return const [];
+    return gastroQuestInfoCards.where((info) {
+      if (_selectedWorldFilter != 0 && info.stageId != _selectedWorldFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final isCompact = media.size.height < 520;
 
     int correctCount = 0;
-    for (final isCorrect in _progress.questionsAnswered.values) {
-      if (isCorrect) correctCount++;
+    for (final q in gastroQuestQuestions) {
+      if (_progress.questionsAnswered[q.id] == true) correctCount++;
     }
-    final masteredCount = correctCount > 0 ? correctCount : _progress.masteredQuestions.length;
-    final revisionCount = _progress.revisionQueue.length;
+    final masteredCount = correctCount;
+    final validQIds = gastroQuestQuestions.map((q) => q.id).toSet();
+    final revisionCount = _progress.revisionQueue.where(validQIds.contains).length;
     final questions = _filteredQuestions;
+    final infos = _filteredInfos;
 
-    final totalQuestions = allGastroQuestions.length;
+    final totalQuestions = gastroQuestQuestions.length;
+    final totalInfos = gastroQuestInfoCards.length;
     return Scaffold(
       backgroundColor: CapsuleColors.deepOcean,
       body: CapsuleParallaxBackground(
@@ -132,7 +146,7 @@ class _CapsuleWarriorsReviewScreenState
                             const SizedBox(width: 10),
                             Flexible(
                               child: Text(
-                                'FICHES & RÉVISION ($totalQuestions QUESTIONS)',
+                                'FICHES & QCM ($totalQuestions QCM • $totalInfos INFOS)',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(
@@ -249,9 +263,9 @@ class _CapsuleWarriorsReviewScreenState
                     ),
                   ),
 
-                  // 3. Question List with Expandable Clinical Explanation
+                  // 3. QCM & Pedagogical Info List with Expandable Clinical Explanation
                   Expanded(
-                    child: questions.isEmpty
+                    child: (questions.isEmpty && infos.isEmpty)
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -259,19 +273,18 @@ class _CapsuleWarriorsReviewScreenState
                                 const Icon(Icons.search_off_rounded, color: CapsuleColors.textSubtle, size: 40),
                                 const SizedBox(height: 10),
                                 Text(
-                                  'Aucune question pour ce filtre.',
+                                  'Aucune fiche ne correspond à ce filtre.',
                                   style: GoogleFonts.plusJakartaSans(color: CapsuleColors.textSubtle, fontSize: 13),
                                 ),
                               ],
                             ),
                           )
-                        : ListView.builder(
+                        : ListView(
                             padding: EdgeInsets.symmetric(horizontal: isNarrow ? 12 : 24, vertical: 12),
-                            itemCount: questions.length,
-                            itemBuilder: (context, idx) {
-                              final q = questions[idx];
-                              return _buildQuestionTile(q);
-                            },
+                            children: [
+                              ...questions.map(_buildQuestionTile),
+                              ...infos.map(_buildInfoTile),
+                            ],
                           ),
                   ),
                 ],
@@ -339,7 +352,7 @@ class _CapsuleWarriorsReviewScreenState
       statusIcon = Icons.cancel_rounded;
     }
 
-    final world = GastroWorld.getWorldForLevel(q.id);
+    final world = GastroWorld.getWorldForLevel(q.worldId);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -576,6 +589,167 @@ class _CapsuleWarriorsReviewScreenState
             ),
           ],
         ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoTile(GastroInfoCard info) {
+    final isViewed = _progress.viewedInfoIds.contains(info.id);
+    final world = GastroWorld.getWorldForLevel(info.stageId);
+    final accent = isViewed ? CapsuleColors.mintGreen : CapsuleColors.gold;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: CapsuleColors.oceanSurface.withValues(alpha: 0.94),
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: accent.withValues(alpha: 0.55),
+            width: 1.3,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            leading: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: accent.withValues(alpha: 0.55)),
+              ),
+              child: Icon(Icons.auto_stories_rounded, color: accent, size: 20),
+            ),
+            title: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: world.primaryColor.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'INFO • STAGE ${info.stageId}',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: world.primaryColor,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    isViewed ? 'CONSULTÉE' : 'FICHE PÉDAGOGIQUE',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                Text(
+                  info.categoryLabel,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: CapsuleColors.textSubtle,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                info.title,
+                style: GoogleFonts.plusJakartaSans(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Divider(color: CapsuleColors.cardBorder),
+                    const SizedBox(height: 6),
+                    ...info.structuredPoints.map((segments) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: CapsuleColors.cardOcean.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: CapsuleColors.mintGreen.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                style: GoogleFonts.plusJakartaSans(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                ),
+                                children: segments
+                                    .map(
+                                      (seg) => TextSpan(
+                                        text: seg.text,
+                                        style: seg.highlight
+                                            ? const TextStyle(
+                                                color: Color(0xFFFDE047),
+                                                fontWeight: FontWeight.w800,
+                                              )
+                                            : null,
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                          ),
+                        )),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: CapsuleColors.mintGreen.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: CapsuleColors.mintGreen.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        'À retenir : ${info.keyTakeaway}',
+                        style: GoogleFonts.plusJakartaSans(
+                          color: CapsuleColors.mintGlow,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

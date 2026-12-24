@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../arcade/gastro_arcade_screen.dart';
 import '../audio/audio_service.dart';
 import '../models/game_progress.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_question.dart';
 import '../services/storage_service.dart';
 import '../theme/capsule_theme.dart';
@@ -55,12 +56,8 @@ class _CapsuleWarriorsRevisionStageScreenState
   void _loadMistakes() {
     final ids = widget.progress.getMistakesForCycle(widget.revisionNumber);
     _mistakeQuestions = ids
-        .map(
-          (id) => allGastroQuestions.firstWhere(
-            (q) => q.id == id,
-            orElse: () => allGastroQuestions.first,
-          ),
-        )
+        .map(findGastroQuestQuestionById)
+        .whereType<GastroQuestion>()
         .toList();
   }
 

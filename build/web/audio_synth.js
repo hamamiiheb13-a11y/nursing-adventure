@@ -21,6 +21,7 @@
   let masterGainNode = null;
   let compressorNode = null;
   let bgmGainNode = null;
+  let bgmFilterNode = null;
   let sfxGainNode = null;
 
   function syncGains() {
@@ -60,9 +61,15 @@
         sfxGainNode.gain.value = sfxEnabled ? sfxVol * 0.72 : 0.0;
         sfxGainNode.connect(compressorNode);
 
+        bgmFilterNode = audioCtx.createBiquadFilter();
+        bgmFilterNode.type = 'lowpass';
+        bgmFilterNode.frequency.value = 1450;
+        bgmFilterNode.Q.value = 0.85;
+        bgmFilterNode.connect(compressorNode);
+
         bgmGainNode = audioCtx.createGain();
         bgmGainNode.gain.value = bgmEnabled ? musicVol * 0.24 : 0.0;
-        bgmGainNode.connect(compressorNode);
+        bgmGainNode.connect(bgmFilterNode);
       }
     }
     if (audioCtx && audioCtx.state === 'suspended') {
@@ -124,7 +131,8 @@
     },
 
     playSnake: function () {
-      playTone(540, 0, 0.50, 'sawtooth', 0.32, 95);
+      playTone(440, 0, 0.44, 'triangle', 0.24, 110);
+      playTone(220, 0.06, 0.40, 'sine', 0.18, 90);
     },
 
     playVictory: function () {
@@ -243,24 +251,24 @@
     },
 
     playBossEntrance: function () {
-      playTone(130.81, 0.00, 0.35, 'sawtooth', 0.16, 196.00);
-      playTone(220.00, 0.06, 0.28, 'triangle', 0.24, 330.00);
-      playTone(196.00, 0.30, 0.48, 'triangle', 0.28, 130.81);
-      playTone(587.33, 0.34, 0.42, 'sine', 0.20, 440.00);
+      playTone(146.83, 0.00, 0.36, 'triangle', 0.22, 220.00);
+      playTone(220.00, 0.06, 0.28, 'sine', 0.22, 330.00);
+      playTone(196.00, 0.30, 0.46, 'triangle', 0.24, 146.83);
+      playTone(587.33, 0.34, 0.42, 'sine', 0.18, 440.00);
     },
 
     playBossAttack: function () {
-      playTone(360, 0.00, 0.16, 'sawtooth', 0.14, 150);
-      playTone(640, 0.02, 0.14, 'sine', 0.16, 210);
+      playTone(340, 0.00, 0.16, 'triangle', 0.16, 150);
+      playTone(620, 0.02, 0.14, 'sine', 0.15, 210);
     },
 
     playBossDefeat: function () {
-      playTone(280, 0.00, 0.42, 'sawtooth', 0.16, 58);
-      playTone(180, 0.12, 0.40, 'triangle', 0.24, 50);
-      playTone(523.25, 0.24, 0.18, 'triangle', 0.34);
-      playTone(659.25, 0.38, 0.18, 'triangle', 0.36);
-      playTone(783.99, 0.52, 0.22, 'triangle', 0.38);
-      playTone(1046.50, 0.70, 0.68, 'sine', 0.40);
+      playTone(260, 0.00, 0.38, 'triangle', 0.22, 72);
+      playTone(180, 0.12, 0.36, 'sine', 0.22, 55);
+      playTone(523.25, 0.24, 0.18, 'sine', 0.32);
+      playTone(659.25, 0.38, 0.18, 'sine', 0.34);
+      playTone(783.99, 0.52, 0.22, 'triangle', 0.36);
+      playTone(1046.50, 0.70, 0.68, 'sine', 0.38);
     },
 
     playEnemyHit: function () {
@@ -286,8 +294,8 @@
     },
 
     playBossPhase2: function () {
-      playTone(164.81, 0.00, 0.35, 'sawtooth', 0.18, 220.00);
-      playTone(329.63, 0.12, 0.35, 'triangle', 0.24, 493.88);
+      playTone(174.61, 0.00, 0.34, 'triangle', 0.20, 246.94);
+      playTone(329.63, 0.12, 0.34, 'sine', 0.22, 493.88);
       playTone(659.25, 0.24, 0.32, 'sine', 0.20, 880.00);
     },
 
@@ -484,6 +492,15 @@
       activeTrackMode = targetMode;
       if (!bgmEnabled || isMuted) return;
       const ctx = getAudioContext();
+      if (ctx && bgmFilterNode) {
+        try {
+          bgmFilterNode.frequency.setTargetAtTime(
+            targetMode === 'boss' ? 2250 : 1380,
+            ctx.currentTime,
+            0.25
+          );
+        } catch (_) {}
+      }
       if (ctx && bgmGainNode) {
         try {
           const targetVol = musicVol * 0.28;
@@ -521,6 +538,16 @@
   SFX.playExplanationOpen = function () {
     playTone(493.88, 0.00, 0.12, 'sine', 0.22);
     playTone(659.25, 0.08, 0.18, 'sine', 0.24);
+  };
+
+  SFX.playInfoOpen = function () {
+    playTone(523.25, 0.00, 0.14, 'sine', 0.20);
+    playTone(783.99, 0.07, 0.18, 'sine', 0.22);
+    playTone(1046.50, 0.14, 0.28, 'triangle', 0.20);
+  };
+
+  SFX.playSwimRipple = function () {
+    playTone(290, 0.00, 0.09, 'sine', 0.075, 480);
   };
 
   // Global window API for Dart / Flutter
@@ -562,6 +589,8 @@
     playGameStart: SFX.playGameStart,
     playStageSelect: SFX.playStageSelect,
     playExplanationOpen: SFX.playExplanationOpen,
+    playInfoOpen: SFX.playInfoOpen,
+    playSwimRipple: SFX.playSwimRipple,
 
     startBgm: function (stageId) {
       const id = (stageId && stageId >= 1 && stageId <= 7) ? stageId : 1;

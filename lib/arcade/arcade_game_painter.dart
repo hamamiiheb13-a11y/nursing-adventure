@@ -298,7 +298,7 @@ class ArcadeGamePainter extends CustomPainter {
   }
 
   // ==========================================================================
-  // 4. CHECKPOINT QUESTION PORTALS (PROMINENT, INVITING & CLEARLY VISIBLE)
+  // 4. EDUCATIONAL PORTALS: DISTINCT QCM (?) & INFORMATION PÉDAGOGIQUE (i)
   // ==========================================================================
   void _drawCheckpoints(Canvas canvas, Size size) {
     for (final cp in controller.checkpoints) {
@@ -310,20 +310,23 @@ class ArcadeGamePainter extends CustomPainter {
       final floorY = controller.tunnel.getFloorY(cp.worldX, controller.gameTime);
       final midY = (ceilY + floorY) / 2;
 
+      final bool isInfo = cp.isInfo;
       final Color color = cp.isCompleted
           ? (cp.isAnswerCorrect ? const Color(0xFF10B981) : const Color(0xFFFBBF24))
-          : (cp.isRevision ? const Color(0xFFFBBF24) : const Color(0xFF22D3EE));
+          : (isInfo
+              ? const Color(0xFF34D399)
+              : (cp.isRevision ? const Color(0xFFFBBF24) : const Color(0xFF22D3EE)));
 
-      final double pulse = 1.0 + math.sin(controller.gameTime * 4.0 + cp.index) * 0.09;
+      final double pulse = 1.0 + math.sin(controller.gameTime * 3.6 + cp.index) * 0.08;
 
-      // Luminous light column portal
+      // Soft aquatic light column portal
       final gatePaint = Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
             color.withValues(alpha: 0.08),
-            color.withValues(alpha: 0.42),
+            color.withValues(alpha: isInfo ? 0.32 : 0.42),
             color.withValues(alpha: 0.08),
           ],
         ).createShader(Rect.fromLTRB(cp.worldX - 24, ceilY, cp.worldX + 24, floorY));
@@ -331,33 +334,33 @@ class ArcadeGamePainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTRB(cp.worldX - 24, ceilY, cp.worldX + 24, floorY), gatePaint);
 
       final beamPaint = Paint()
-        ..color = color.withValues(alpha: 0.85)
+        ..color = color.withValues(alpha: 0.80)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2;
+        ..strokeWidth = isInfo ? 2.6 : 3.2;
       canvas.drawLine(Offset(cp.worldX, ceilY), Offset(cp.worldX, floorY), beamPaint);
 
       // Orbiting portal rings
-      for (int i = 0; i < 3; i++) {
-        final ringY = ceilY + (floorY - ceilY) * ((i + 1) / 4);
-        final ringWidth = 30.0 + math.sin(controller.gameTime * 3.2 + i) * 9.0;
+      for (int i = 0; i < (isInfo ? 2 : 3); i++) {
+        final ringY = ceilY + (floorY - ceilY) * ((i + 1) / (isInfo ? 3 : 4));
+        final ringWidth = 28.0 + math.sin(controller.gameTime * 3.0 + i) * 8.0;
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(cp.worldX, ringY), width: ringWidth, height: 13.0),
+          Rect.fromCenter(center: Offset(cp.worldX, ringY), width: ringWidth, height: 12.0),
           Paint()
-            ..color = color.withValues(alpha: 0.72)
+            ..color = color.withValues(alpha: 0.68)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.4,
+            ..strokeWidth = 2.2,
         );
       }
 
-      // Larger, inviting Question Beacon Core
-      final double badgeR = 23.0 * pulse;
+      // Beacon Core
+      final double badgeR = 22.0 * pulse;
       canvas.drawCircle(
         Offset(cp.worldX, midY),
         badgeR + 10.0,
         Paint()
           ..shader = RadialGradient(
             colors: [
-              color.withValues(alpha: 0.50),
+              color.withValues(alpha: 0.46),
               Colors.transparent,
             ],
           ).createShader(Rect.fromCircle(center: Offset(cp.worldX, midY), radius: badgeR + 10.0)),
@@ -368,10 +371,9 @@ class ArcadeGamePainter extends CustomPainter {
         badgeR,
         Paint()
           ..shader = RadialGradient(
-            colors: [
-              const Color(0xFF165B94),
-              const Color(0xFF0E4170),
-            ],
+            colors: isInfo
+                ? const [Color(0xFF12635D), Color(0xFF0A3E44)]
+                : const [Color(0xFF165B94), Color(0xFF0E4170)],
           ).createShader(Rect.fromCircle(center: Offset(cp.worldX, midY), radius: badgeR)),
       );
       canvas.drawCircle(
@@ -383,11 +385,10 @@ class ArcadeGamePainter extends CustomPainter {
           ..strokeWidth = 2.8,
       );
 
-      // Question mark or checkmark emblem inside portal
-      final String symbol = cp.isCompleted ? '✓' : '?';
+      final String symbol = cp.isCompleted ? '✓' : (isInfo ? 'i' : '?');
       final tpSymbol = _getCachedLabelPainter(
         symbol,
-        fontSize: 22.0,
+        fontSize: 21.0,
         color: cp.isCompleted ? color : Colors.white,
         fontWeight: FontWeight.w900,
       );
@@ -396,12 +397,14 @@ class ArcadeGamePainter extends CustomPainter {
         Offset(cp.worldX - tpSymbol.width / 2, midY - tpSymbol.height / 2),
       );
 
-      // Floating "QUESTION #N" tag above beacon when active
+      // Clear label distinguishing INFO vs QCM
       if (!cp.isCompleted) {
-        final label = cp.isRevision ? 'RÉVISION #${cp.index}' : 'QUESTION #${cp.index}';
+        final label = isInfo
+            ? 'INFO MÉDICALE'
+            : (cp.isRevision ? 'RÉVISION #${cp.index}' : 'QCM CLINIQUE');
         final tpLabel = _getCachedLabelPainter(
           label,
-          fontSize: 10.5,
+          fontSize: 10.2,
           color: Colors.white,
           fontWeight: FontWeight.w900,
         );
@@ -413,7 +416,12 @@ class ArcadeGamePainter extends CustomPainter {
           ),
           const Radius.circular(10),
         );
-        canvas.drawRRect(pillRect, Paint()..color = const Color(0xFF0E4170).withValues(alpha: 0.92));
+        canvas.drawRRect(
+          pillRect,
+          Paint()
+            ..color = (isInfo ? const Color(0xFF0A3E44) : const Color(0xFF0E4170))
+                .withValues(alpha: 0.92),
+        );
         canvas.drawRRect(
           pillRect,
           Paint()
@@ -2102,10 +2110,26 @@ class ArcadeGamePainter extends CustomPainter {
       );
     }
 
-    // Gentle hover bobbing + smooth shot recoil
-    final floatY = math.sin(controller.gameTime * 3.2 + p.animPhase * 0.3) * 2.2;
+    // Gentle fluid buoyancy hover + smooth aquatic wake ring & shot recoil
+    final floatY = math.sin(controller.gameTime * 2.8) * 2.5;
     final recoilOffset = p.shootRecoilTimer > 0 ? -(p.shootRecoilTimer / 0.10) * 3.2 : 0.0;
     final int arsenalTier = controller.progress.unlockedWeapons.length;
+
+    // Soft water wake ripple around pod when swimming actively through stomach fluids
+    if (p.velocity.distance > 35.0) {
+      final rippleScale = 1.0 + (controller.gameTime * 2.5 % 1.0) * 0.45;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: p.position + Offset(0, floatY),
+          width: p.radius * 2.5 * rippleScale,
+          height: p.radius * 1.45 * rippleScale,
+        ),
+        Paint()
+          ..color = const Color(0xFF7DD3FC).withValues(alpha: 0.22 * (1.5 - rippleScale))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    }
 
     canvas.save();
     canvas.translate(p.position.dx + recoilOffset, p.position.dy + floatY);

@@ -405,12 +405,17 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
   }
 
   Widget _buildStageProgress(int percent, bool isTight) {
-    final totalQuestions = controller.checkpoints.length;
-    final answeredQuestions = controller.checkpoints.where((c) => c.isCompleted).length;
-    final nextCp = controller.checkpoints.where((c) => !c.isCompleted).firstOrNull;
-    final bool isQuestionNear = nextCp != null &&
+    final totalCheckpoints = controller.checkpoints.length;
+    final completedCheckpoints =
+        controller.checkpoints.where((c) => c.isCompleted).length;
+    final nextCp =
+        controller.checkpoints.where((c) => !c.isCompleted).firstOrNull;
+    final bool isCheckpointNear = nextCp != null &&
         (nextCp.worldX - controller.player.position.dx) > 0 &&
         (nextCp.worldX - controller.player.position.dx) < 420.0;
+    final bool nextIsInfo = nextCp?.isInfo == true;
+    final Color nearAccent =
+        nextIsInfo ? CapsuleColors.mintGreen : CapsuleColors.cyanGlow;
 
     return Container(
       constraints: const BoxConstraints(maxWidth: 360),
@@ -421,13 +426,13 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
         border: Border.all(
           color: controller.isRevisionStage
               ? CapsuleColors.gold
-              : (isQuestionNear ? CapsuleColors.cyanGlow : CapsuleColors.cardBorder),
-          width: (controller.isRevisionStage || isQuestionNear) ? 1.6 : 1.0,
+              : (isCheckpointNear ? nearAccent : CapsuleColors.cardBorder),
+          width: (controller.isRevisionStage || isCheckpointNear) ? 1.6 : 1.0,
         ),
-        boxShadow: isQuestionNear
+        boxShadow: isCheckpointNear
             ? [
                 BoxShadow(
-                  color: CapsuleColors.cyanGlow.withValues(alpha: 0.35),
+                  color: nearAccent.withValues(alpha: 0.35),
                   blurRadius: 12,
                 ),
               ]
@@ -456,35 +461,37 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
                 ),
               ),
               const SizedBox(width: 6),
-              if (totalQuestions > 0)
+              if (totalCheckpoints > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: isQuestionNear
-                        ? CapsuleColors.cyanGlow
+                    color: isCheckpointNear
+                        ? nearAccent
                         : CapsuleColors.oceanSurface,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: CapsuleColors.cyanGlow.withValues(alpha: 0.7),
+                      color: nearAccent.withValues(alpha: 0.7),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.quiz_rounded,
+                        nextIsInfo
+                            ? Icons.auto_stories_rounded
+                            : Icons.quiz_rounded,
                         size: isTight ? 11 : 12,
-                        color: isQuestionNear
+                        color: isCheckpointNear
                             ? CapsuleColors.deepOcean
-                            : CapsuleColors.cyanGlow,
+                            : nearAccent,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        isQuestionNear
-                            ? 'QUESTION !'
-                            : 'Q $answeredQuestions/$totalQuestions',
+                        isCheckpointNear
+                            ? (nextIsInfo ? 'INFO !' : 'QCM !')
+                            : 'Étapes $completedCheckpoints/$totalCheckpoints',
                         style: GoogleFonts.plusJakartaSans(
-                          color: isQuestionNear
+                          color: isCheckpointNear
                               ? CapsuleColors.deepOcean
                               : Colors.white,
                           fontSize: isTight ? 9.5 : 10.2,
@@ -523,8 +530,8 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
   Widget _buildBossHpHeader(bool isTight) {
     final boss = controller.boss;
     final String phaseLabel = boss.isPhase3
-        ? 'CRITIQUE'
-        : (boss.isPhase2 ? 'PHASE 2 ENRAGÉE' : 'DANGER ${boss.dangerLevel}');
+        ? 'INTENSITÉ CRITIQUE'
+        : (boss.isPhase2 ? 'PHASE AVANCÉE' : 'FOYER ACTIF');
     final Color barAccent = boss.isPhase3
         ? CapsuleColors.dangerRed
         : (boss.isPhase2 ? CapsuleColors.coral : CapsuleColors.gold);
@@ -551,7 +558,7 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
             children: [
               Flexible(
                 child: Text(
-                  '${boss.name.toUpperCase()} • $phaseLabel',
+                  'STABILISATION • $phaseLabel',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
@@ -900,7 +907,6 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
   }
 
   Widget _buildBossIntroBanner() {
-    final boss = controller.boss;
     return IgnorePointer(
       child: Align(
         alignment: Alignment.topCenter,
@@ -916,10 +922,10 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
                 ],
               ),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: CapsuleColors.coral, width: 2),
+              border: Border.all(color: CapsuleColors.cyanGlow, width: 2),
               boxShadow: [
                 BoxShadow(
-                  color: CapsuleColors.coral.withValues(alpha: 0.38),
+                  color: CapsuleColors.cyanGlow.withValues(alpha: 0.32),
                   blurRadius: 22,
                 ),
               ],
@@ -928,25 +934,25 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'ALERTE MENACE CRITIQUE • NIVEAU ${boss.dangerLevel}',
+                  'ZONE PROFONDE DE LA MUQUEUSE • STAGE ${controller.level}',
                   style: GoogleFonts.orbitron(
                     color: CapsuleColors.gold,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1.4,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  boss.name.toUpperCase(),
+                  'STABILISATION DU SECTEUR',
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
-                    fontSize: 21,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 Text(
-                  '${boss.title} • Synergie x${controller.player.knowledgeDamageMultiplier.toStringAsFixed(1)}',
+                  '${controller.world.organZone} • Synergie x${controller.player.knowledgeDamageMultiplier.toStringAsFixed(1)}',
                   style: GoogleFonts.inter(
                     color: CapsuleColors.mintGreen,
                     fontSize: 11.5,
@@ -970,10 +976,10 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
     if (_tutorialStep == 0) {
       icon = Icons.open_with_rounded;
       accent = CapsuleColors.cyanGlow;
-      stepTitle = '1/3 • PILOTAGE';
+      stepTitle = '1/3 • PILOTAGE MANUEL';
       stepHint = isMobile
-          ? 'Glisse le joystick gauche pour déplacer ta capsule'
-          : 'Utilise WASD ou les Flèches pour piloter ta capsule';
+          ? 'Glisse ton doigt sur l\'écran ou le joystick pour piloter'
+          : 'Déplace le curseur (ou WASD / Flèches) pour piloter la capsule';
     } else if (_tutorialStep == 1) {
       icon = Icons.bolt_rounded;
       accent = CapsuleColors.amberGold;
@@ -1083,7 +1089,7 @@ class _ArcadeHudOverlayState extends State<ArcadeHudOverlay> {
         border: Border.all(color: CapsuleColors.cardBorder),
       ),
       child: Text(
-        '⌨️ [WASD / Flèches] Piloter  •  [ESPACE / Clic] Tir continu  •  [Q / F] Arme Spéciale  •  [E] Bouclier  •  [ÉCHAP] Pause',
+        '🖱️ [Curseur / WASD] Piloter librement  •  [ESPACE / Clic] Tir continu  •  [Q / F] Spécial  •  [E] Bouclier  •  [ÉCHAP] Pause',
         style: GoogleFonts.inter(
           color: CapsuleColors.textSubtle,
           fontSize: 10.5,

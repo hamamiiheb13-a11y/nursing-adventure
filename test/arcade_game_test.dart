@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nursing_adventure/models/gastro_question.dart';
-import 'package:nursing_adventure/models/gastro_world.dart';
 import 'package:nursing_adventure/models/game_progress.dart';
+import 'package:nursing_adventure/models/gastro_quest_content.dart';
+import 'package:nursing_adventure/models/gastro_world.dart';
 import 'package:nursing_adventure/arcade/arcade_models.dart';
 import 'package:nursing_adventure/arcade/arcade_game_controller.dart';
 import 'package:nursing_adventure/arcade/enemy_system.dart';
@@ -75,24 +75,69 @@ void main() {
   });
 
   group('ArcadeGameController & Educational Checkpoints Integration', () {
-    test('Level 1 initializes with World 1, all 4 stage checkpoints, and live 2D boss', () {
+    test('Level 1 initializes with QCM Q27 + Info Q28/25/26, zero auto-drift, and zero boss/bacteria names', () {
       final progress = GameProgress();
       final controller = ArcadeGameController(level: 1, progress: progress);
 
-      expect(controller.world.id, 1);
-      expect(controller.checkpoints.length, 4);
+      expect(controller.qcmCheckpoints.length, 1);
+      expect(controller.infoCheckpoints.length, 1);
+      expect(controller.checkpoints.length, 2);
       expect(controller.collectibles.isNotEmpty, true);
       expect(controller.obstacles.isNotEmpty, true);
-      expect(controller.boss.name, 'Helicobacter Rex');
+      expect(controller.boss.name.isEmpty, true);
+      expect(controller.boss.title.isEmpty, true);
       expect(controller.boss.maxHp, 56);
       expect(controller.boss.currentHp, 56);
 
-      // Checkpoint questions match official PDF questions for Stage 1
-      for (final cp in controller.checkpoints) {
-        expect(allGastroQuestions.contains(cp.question), true);
-        expect(cp.question.worldId, 1);
-        expect(cp.question.originalNumber, inInclusiveRange(1, 27));
+      // QCM checkpoint matches verbatim PDF Q27 for Stage 1
+      expect(controller.qcmCheckpoints.first.question!.id, 27);
+      expect(controller.qcmCheckpoints.first.question!.worldId, 1);
+      expect(controller.infoCheckpoints.first.infoCard!.id, 'info_q28_q25_q26');
+    });
+
+    test('Manual control only: zero auto-movement when idle and smooth cursor steering inside bounds', () {
+      final progress = GameProgress();
+      final controller = ArcadeGameController(level: 1, progress: progress);
+      controller.start();
+      controller.enemies.clear();
+      controller.obstacles.clear();
+      controller.player.position = const Offset(400.0, 250.0);
+
+      // Without input or cursor target, capsule NEVER auto-advances
+      final startPos = controller.player.position;
+      for (int i = 0; i < 20; i++) {
+        controller.update(0.05);
       }
+      expect(controller.player.position.dx, closeTo(startPos.dx, 0.01));
+      expect(controller.player.position.dy, closeTo(startPos.dy, 0.01));
+
+      // Move cursor to world (750, 220) -> steers manually toward target & stops on arrival
+      for (int i = 0; i < 45; i++) {
+        controller.setPointerTargetScreen(
+          Offset(750.0 - controller.cameraX, 220.0),
+        );
+        controller.update(0.05);
+      }
+      expect(controller.player.position.dx, closeTo(750.0, 12.0));
+      expect(controller.player.position.dy, closeTo(220.0, 12.0));
+
+      // Clearing pointer stops horizontal auto-travel completely
+      controller.clearPointerTarget();
+      for (int i = 0; i < 20; i++) {
+        controller.update(0.05);
+      }
+      final settledPos = controller.player.position;
+      for (int i = 0; i < 15; i++) {
+        controller.update(0.05);
+      }
+      expect(controller.player.position.dx, closeTo(settledPos.dx, 0.01));
+
+      // Respects horizontal circuit bounds when cursor goes way outside left/right edge
+      controller.setPointerTargetScreen(const Offset(-5000.0, 250.0));
+      for (int i = 0; i < 60; i++) {
+        controller.update(0.05);
+      }
+      expect(controller.player.position.dx, greaterThanOrEqualTo(controller.player.radius + 18.0 - 0.1));
     });
 
     test('Analog movement vector and Anti-Inflammatory Special Skill work properly', () {
@@ -124,29 +169,40 @@ void main() {
       expect(hazard.isSoothed, true);
     });
 
-    test('Correct checkpoint answers boost knowledge damage multiplier and trigger Max Synergy', () {
+    test('Correct QCM & Info checkpoints boost multiplier, award XP, and persist viewed info', () {
       final progress = GameProgress();
-      final controller = ArcadeGameController(level: 1, progress: progress);
+      final controller = ArcadeGameController(level: 4, progress: progress);
       controller.start();
 
       expect(controller.player.knowledgeDamageMultiplier, 1.0);
+      expect(controller.qcmCheckpoints.length, 2);
+      expect(controller.infoCheckpoints.length, 1);
 
-      for (final cp in controller.checkpoints) {
+      for (final cp in controller.infoCheckpoints) {
+        controller.activeInfoCheckpoint = cp;
+        controller.activeInfoCard = cp.infoCard;
+        controller.state = GameState.info;
+        controller.completeInfoCard();
+        expect(controller.state, GameState.playing);
+        expect(progress.viewedInfoIds.contains(cp.infoCard!.id), true);
+      }
+
+      for (final cp in controller.qcmCheckpoints) {
         controller.activeCheckpoint = cp;
         controller.answerCheckpoint(
-          selectedOptionIndex: cp.question.correctOptionIndex,
+          selectedOptionIndex: cp.question!.correctOptionIndex,
           isCorrect: true,
         );
       }
 
-      expect(controller.earnedXp, 400);
-      expect(controller.combo, greaterThanOrEqualTo(4));
+      expect(controller.earnedXp, 260); // 1*60 Info + 2*100 QCM
+      expect(controller.combo, greaterThanOrEqualTo(2));
       expect(controller.player.isBoosted, true);
       expect(controller.player.knowledgeDamageMultiplier, 2.5);
       expect(controller.player.isMaxSynergy, true);
-      expect(progress.isLevelCompleted(1), false); // Level completed when defeating boss
-      for (final cp in controller.checkpoints) {
-        expect(progress.masteredQuestions.contains(cp.question.id), true);
+      expect(progress.isLevelCompleted(4), false);
+      for (final cp in controller.qcmCheckpoints) {
+        expect(progress.masteredQuestions.contains(cp.question!.id), true);
       }
     });
 
@@ -155,119 +211,115 @@ void main() {
       final controller = ArcadeGameController(level: 1, progress: progress);
       controller.start();
 
-      final cp = controller.checkpoints.first;
+      final cp = controller.qcmCheckpoints.first;
       controller.activeCheckpoint = cp;
+      final q = cp.question!;
 
-      final wrongIndex = (cp.question.correctOptionIndex + 1) % cp.question.options.length;
+      final wrongIndex = (q.correctOptionIndex + 1) % q.options.length;
 
       controller.answerCheckpoint(
         selectedOptionIndex: wrongIndex,
         isCorrect: false,
       );
 
-      expect(controller.player.hearts, 3); // Positive educational flow, generous grace shield
+      expect(controller.player.hearts, 3);
       expect(controller.player.invulnerableTimer, greaterThanOrEqualTo(2.0));
       expect(controller.wrongAnswersInStage, 1);
-      expect(progress.revisionQueue.contains(cp.question.id), true);
-      expect(progress.masteredQuestions.contains(cp.question.id), false);
+      expect(progress.revisionQueue.contains(q.id), true);
+      expect(progress.masteredQuestions.contains(q.id), false);
       expect(progress.questionsInRevisionCount, 1);
     });
 
     test('Answering a revision question correctly removes it from queue and marks as Mastered', () {
       final progress = GameProgress();
-      progress.revisionQueue.add(4); // Q4 in revision
+      final q27 = findGastroQuestQuestionById(27)!;
+      progress.revisionQueue.add(q27.id);
 
-      expect(progress.revisionQueue.contains(4), true);
-      expect(progress.masteredQuestions.contains(4), false);
+      expect(progress.revisionQueue.contains(q27.id), true);
+      expect(progress.masteredQuestions.contains(q27.id), false);
 
-      // Answer correctly
       progress.recordQuestionAnswer(
-        questionId: 4,
-        selectedOptionIndex: allGastroQuestions[3].correctOptionIndex,
+        questionId: q27.id,
+        selectedOptionIndex: q27.correctOptionIndex,
         isCorrect: true,
       );
 
-      expect(progress.revisionQueue.contains(4), false);
-      expect(progress.masteredQuestions.contains(4), true);
+      expect(progress.revisionQueue.contains(q27.id), false);
+      expect(progress.masteredQuestions.contains(q27.id), true);
       expect(progress.questionsInRevisionCount, 0);
       expect(progress.questionsMasteredCount, 1);
     });
 
-    test('Live Boss enters Phase 2 at half HP and awards 1/2/3 stars coherently', () {
+    test('Zone stabilization entity enters Phase 2 at half HP and awards 1/2/3 stars coherently', () {
       final progress = GameProgress();
-      final controller = ArcadeGameController(level: 1, progress: progress);
+      final controller = ArcadeGameController(level: 4, progress: progress);
       controller.start();
 
-      // Answer all 4 checkpoints right first (+3 direct Boss HP chip each & Super Attack unlocked)
-      for (final cp in controller.checkpoints) {
+      for (final cp in controller.qcmCheckpoints) {
         controller.activeCheckpoint = cp;
         controller.answerCheckpoint(
-          selectedOptionIndex: cp.question.correctOptionIndex,
+          selectedOptionIndex: cp.question!.correctOptionIndex,
           isCorrect: true,
         );
       }
 
       final boss = controller.boss;
-      expect(boss.currentHp, 44); // 56 - 4 * 3 direct pedagogical damage
+      final expectedMaxHp = boss.maxHp;
+      expect(boss.currentHp, expectedMaxHp - controller.qcmCheckpoints.length * 3);
       expect(controller.player.hasSuperAttack, true);
-      expect(boss.isPhase2, false);
       expect(boss.isDefeated, false);
 
-      // Deal 16 damage -> drops to 28 (<= half of 56) -> Phase 2
-      boss.takeDamage(16);
-      expect(boss.currentHp, 28);
+      boss.takeDamage(boss.currentHp - (expectedMaxHp ~/ 2));
       expect(boss.isPhase2, true);
       expect(boss.isDefeated, false);
 
-      // Final tactical blow -> Defeat + 3 Stars (0 errors) + Stage 2 & Weapon unlocked
       controller.answerBossQuestion(
-        questionId: allGastroQuestions.first.id,
-        selectedOptionIndex: allGastroQuestions.first.correctOptionIndex,
+        questionId: gastroQuestQuestions.first.id,
+        selectedOptionIndex: gastroQuestQuestions.first.correctOptionIndex,
         isCorrect: true,
       );
       expect(boss.currentHp, 0);
       expect(boss.isDefeated, true);
       expect(controller.state, GameState.victory);
       expect(controller.lastStarsEarned, 3);
-      expect(progress.isLevelCompleted(1), true);
-      expect(progress.isLevelUnlocked(2), true);
-      expect(progress.unlockedWeapons.contains('Double Laser Océan'), true);
+      expect(progress.isLevelCompleted(4), true);
 
-      // Controller with 1 mistake & < 50% right (0/4) -> 1 star
       final progressLow = GameProgress();
-      final c2 = ArcadeGameController(level: 1, progress: progressLow);
+      final c2 = ArcadeGameController(level: 4, progress: progressLow);
       c2.start();
-      c2.activeCheckpoint = c2.checkpoints.first;
-      c2.answerCheckpoint(
-        selectedOptionIndex: (c2.checkpoints.first.question.correctOptionIndex + 1) % 2,
-        isCorrect: false,
-      );
+      for (final cp in c2.qcmCheckpoints) {
+        c2.activeCheckpoint = cp;
+        c2.answerCheckpoint(
+          selectedOptionIndex: (cp.question!.correctOptionIndex + 1) % cp.question!.options.length,
+          isCorrect: false,
+        );
+      }
       c2.answerBossQuestion(
-        questionId: allGastroQuestions.first.id,
-        selectedOptionIndex: allGastroQuestions.first.correctOptionIndex,
+        questionId: gastroQuestQuestions.first.id,
+        selectedOptionIndex: gastroQuestQuestions.first.correctOptionIndex,
         isCorrect: true,
       );
       expect(c2.state, GameState.victory);
       expect(c2.lastStarsEarned, 1);
 
-      // Controller with 3/4 right (>= 50%) and 1 mistake -> 2 stars
       final progressMid = GameProgress();
-      final c3 = ArcadeGameController(level: 1, progress: progressMid);
+      final c3 = ArcadeGameController(level: 4, progress: progressMid);
       c3.start();
-      for (int i = 0; i < c3.checkpoints.length; i++) {
-        final cp = c3.checkpoints[i];
+      final qcmList = c3.qcmCheckpoints.toList();
+      for (int i = 0; i < qcmList.length; i++) {
+        final cp = qcmList[i];
         c3.activeCheckpoint = cp;
         final isRight = i > 0;
         c3.answerCheckpoint(
           selectedOptionIndex: isRight
-              ? cp.question.correctOptionIndex
-              : (cp.question.correctOptionIndex + 1) % cp.question.options.length,
+              ? cp.question!.correctOptionIndex
+              : (cp.question!.correctOptionIndex + 1) % cp.question!.options.length,
           isCorrect: isRight,
         );
       }
       c3.answerBossQuestion(
-        questionId: allGastroQuestions.first.id,
-        selectedOptionIndex: allGastroQuestions.first.correctOptionIndex,
+        questionId: gastroQuestQuestions.first.id,
+        selectedOptionIndex: gastroQuestQuestions.first.correctOptionIndex,
         isCorrect: true,
       );
       expect(c3.state, GameState.victory);

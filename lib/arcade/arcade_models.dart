@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/gastro_question.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_world.dart';
 import 'weapon_system.dart';
 
@@ -88,6 +89,8 @@ class CapsulePlayer {
   bool hasSuperAttack;
   List<Offset> trailPositions;
   WeaponType weaponType;
+  Offset? pointerTargetWorld;
+  double swimRippleCooldown;
 
   CapsulePlayer({
     this.position = const Offset(120, 240),
@@ -121,6 +124,8 @@ class CapsulePlayer {
     this.hasSuperAttack = false,
     List<Offset>? trailPositions,
     this.weaponType = WeaponType.medicalLaser,
+    this.pointerTargetWorld,
+    this.swimRippleCooldown = 0.0,
   }) : trailPositions = trailPositions ?? <Offset>[];
 
   bool get isInvulnerable => invulnerableTimer > 0 || shieldTimer > 0;
@@ -322,10 +327,17 @@ class ArcadeObstacle {
   bool get isStunned => stunTimer > 0;
 }
 
+enum CheckpointKind {
+  qcm,
+  info,
+}
+
 class ArcadeCheckpoint {
   final int index; // 1, 2, 3...
   final double worldX;
-  final GastroQuestion question;
+  final CheckpointKind kind;
+  final GastroQuestion? question;
+  final GastroInfoCard? infoCard;
   final bool isRevision;
   bool isTriggered;
   bool isCompleted;
@@ -334,12 +346,17 @@ class ArcadeCheckpoint {
   ArcadeCheckpoint({
     required this.index,
     required this.worldX,
-    required this.question,
+    this.kind = CheckpointKind.qcm,
+    this.question,
+    this.infoCard,
     this.isRevision = false,
     this.isTriggered = false,
     this.isCompleted = false,
     this.isAnswerCorrect = false,
   });
+
+  bool get isInfo => kind == CheckpointKind.info && infoCard != null;
+  bool get isQcm => kind == CheckpointKind.qcm && question != null;
 }
 
 class ArcadeBoss {

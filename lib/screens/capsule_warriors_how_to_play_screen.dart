@@ -33,50 +33,50 @@ class _CapsuleWarriorsHowToPlayScreenState
 
   final List<Map<String, dynamic>> _tutorialSteps = [
     {
-      'title': 'DÉPLACER LA CAPSULE',
-      'subtitle': 'Commandes de pilotage 2D',
+      'title': 'PILOTER LA CAPSULE',
+      'subtitle': 'Contrôle manuel libre 2D',
       'desc':
-          'Utilisez [Z,Q,S,D] ou les flèches du clavier (sur PC) ou le joystick et les flèches tactiles (sur mobile) pour mouvoir votre véhicule médical dans la lumière de l\'estomac.',
+          'Sur ordinateur, guidez directement votre capsule avec le curseur de la souris ou [Z,Q,S,D] / Flèches. Sur mobile, glissez votre doigt sur l\'écran ou utilisez le joystick tactile.',
       'color': CapsuleColors.cyanGlow,
       'badge': 'ÉTAPE 1 / 6',
     },
     {
-      'title': 'TIRER SUR LES ENNEMIS',
-      'subtitle': 'Laser médical & Arsenal',
+      'title': 'NAVIGATION DANS L\'ESTOMAC',
+      'subtitle': 'Laser médical & Bouclier',
       'desc':
-          'Appuyez sur [ESPACE] ou touchez le bouton de tir cyan pour neutraliser les bactéries Helicobacter et virions pathogènes avant qu\'ils ne corrodent votre coque.',
+          'Appuyez sur [ESPACE] ou le bouton de tir cyan pour calmer les foyers actifs, et activez votre bouclier protecteur [E] ou [Shift] lors des passages étroits.',
       'color': CapsuleColors.electricBlue,
       'badge': 'ÉTAPE 2 / 6',
     },
     {
       'title': 'ÉVITER LES OBSTACLES',
-      'subtitle': 'Sucs gastriques & Spores toxiques',
+      'subtitle': 'Replis de la muqueuse & Courants',
       'desc':
-          'Slalomez avec agilité entre les replis de la muqueuse, évitez les jets acides corrosifs et activez votre bouclier [E] ou [Shift] en cas de danger imminent.',
+          'Slalomez avec précision entre les rétrécissements de la paroi gastrique et les zones inflammatoires tout en maîtrisant la vitesse de plongée dans le fluide.',
       'color': CapsuleColors.dangerOrange,
       'badge': 'ÉTAPE 3 / 6',
     },
     {
       'title': 'COLLECTER LES BONUS',
-      'subtitle': 'Nanocristaux & Réparations',
+      'subtitle': 'Particules de soin & Énergie',
       'desc':
-          'Ramassez les cristaux énergétiques et cœurs de soin flottants pour regagner de la vie, augmenter votre score combo et charger votre tir surpuissant.',
+          'Récupérez les cœurs de soin et cristaux dorés dans le milieu gastrique pour restaurer votre intégrité, augmenter votre score et charger l\'arme spéciale.',
       'color': CapsuleColors.gold,
       'badge': 'ÉTAPE 4 / 6',
     },
     {
-      'title': 'VALIDER LES QUESTIONS CLINIQUE',
-      'subtitle': 'Checkpoints pédagogiques MICI',
+      'title': 'FICHES INFO & QCM CLINIQUES',
+      'subtitle': 'Apprentissage MICI intégré',
       'desc':
-          'Aux nanoportes de diagnostic, répondez aux questions officielles issues du PFE ISSIT. Chaque bonne réponse restaure votre santé et valide vos compétences.',
+          'Franchissez les portails émeraude (Info Pédagogique) et cyan (QCM officiel PFE ISSIT). Chaque réponse valide des explications détaillées et améliore votre puissance.',
       'color': CapsuleColors.successGreen,
       'badge': 'ÉTAPE 5 / 6',
     },
     {
-      'title': 'TERRASSER LE BOSS DU SECTEUR',
-      'subtitle': 'Affrontement décisif de fin de monde',
+      'title': 'STABILISER CHAQUE SECTEUR',
+      'subtitle': 'Épreuve finale d\'exploration',
       'desc':
-          'En fin de chaque stage, affrontez le Titan pathogène ! Évitez ses salves de cytokines, visez son noyau et terrassez-le pour débloquer le secteur suivant.',
+          'En fin de chaque étape, réduisez le foyer final du secteur grâce au bonus de vos bonnes réponses pour débloquer l\'amélioration suivante et poursuivre la visite.',
       'color': CapsuleColors.purple,
       'badge': 'ÉTAPE 6 / 6',
     },

@@ -178,6 +178,14 @@ class AudioService {
     if (sfxEnabled) _platform.playExplanationOpen();
   }
 
+  void playInfoOpen() {
+    if (sfxEnabled) _platform.playInfoOpen();
+  }
+
+  void playSwimRipple() {
+    if (sfxEnabled) _platform.playSwimRipple();
+  }
+
   void playStageComplete() {
     if (sfxEnabled) _platform.playVictory();
   }

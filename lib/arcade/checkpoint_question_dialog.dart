@@ -50,9 +50,6 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
   late final Animation<double> _fadeAnim;
   late final AnimationController _celebrationController;
 
-  final ScrollController _questionScroll = ScrollController();
-  final ScrollController _optionsScroll = ScrollController();
-  final ScrollController _explanationScroll = ScrollController();
   final AudioService _audio = AudioService();
 
   @override
@@ -111,9 +108,6 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     _comfortTimer?.cancel();
     _enterController.dispose();
     _celebrationController.dispose();
-    _questionScroll.dispose();
-    _optionsScroll.dispose();
-    _explanationScroll.dispose();
     super.dispose();
   }
 
@@ -131,13 +125,6 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
     setState(() {
       _isValidated = true;
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_explanationScroll.hasClients) {
-        _explanationScroll.jumpTo(0.0);
-      }
     });
   }
 
@@ -174,6 +161,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
         const SingleActivator(LogicalKeyboardKey.digit2): () => _selectOptionByKey(1),
         const SingleActivator(LogicalKeyboardKey.digit3): () => _selectOptionByKey(2),
         const SingleActivator(LogicalKeyboardKey.digit4): () => _selectOptionByKey(3),
+        const SingleActivator(LogicalKeyboardKey.digit5): () => _selectOptionByKey(4),
         const SingleActivator(LogicalKeyboardKey.enter): () {
           if (_isValidated) {
             _onContinue();
@@ -393,14 +381,10 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
-                            child: Scrollbar(
-                              controller: _questionScroll,
-                              thumbVisibility: false,
-                              child: SingleChildScrollView(
-                                controller: _questionScroll,
-                                physics: const BouncingScrollPhysics(),
-                                child: questionPanel,
-                              ),
+                            child: _OwnedScrollPane(
+                              key: ValueKey('q_${q.id}_${widget.checkpointIndex}'),
+                              showScrollbar: false,
+                              child: questionPanel,
                             ),
                           ),
                           SizedBox(height: isCompact ? 5 : 8),
@@ -437,29 +421,25 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: Scrollbar(
-                            controller: _optionsScroll,
-                            thumbVisibility: q.options.length > 4,
-                            child: SingleChildScrollView(
-                              controller: _optionsScroll,
-                              physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: List.generate(
-                                  q.options.length,
-                                  (index) => _staggerOption(
-                                    index,
-                                    _InteractiveOptionCard(
-                                      letter: String.fromCharCode(65 + index),
-                                      text: q.options[index],
-                                      isSelected: _selectedIndex == index,
-                                      isCompact: isCompact,
-                                      onTap: () {
-                                        _audio.playOptionSelect();
-                                        setState(() => _selectedIndex = index);
-                                      },
-                                    ),
+                          child: _OwnedScrollPane(
+                            key: ValueKey('opt_${q.id}_${widget.checkpointIndex}'),
+                            showScrollbar: q.options.length > 4,
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: List.generate(
+                                q.options.length,
+                                (index) => _staggerOption(
+                                  index,
+                                  _InteractiveOptionCard(
+                                    letter: String.fromCharCode(65 + index),
+                                    text: q.options[index],
+                                    isSelected: _selectedIndex == index,
+                                    isCompact: isCompact,
+                                    onTap: () {
+                                      _audio.playOptionSelect();
+                                      setState(() => _selectedIndex = index);
+                                    },
                                   ),
                                 ),
                               ),
@@ -487,9 +467,9 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
       children: [
         topHeaderBar,
         Flexible(
-          child: SingleChildScrollView(
-            controller: _questionScroll,
-            physics: const BouncingScrollPhysics(),
+          child: _OwnedScrollPane(
+            key: ValueKey('q_port_${q.id}_${widget.checkpointIndex}'),
+            showScrollbar: false,
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -991,15 +971,10 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                             // Colonne Droite (65%) : Explication centrée immédiatement lisible (démarre toujours à 0.0)
                             Expanded(
                               flex: 65,
-                              child: Scrollbar(
-                                controller: _explanationScroll,
-                                thumbVisibility: true,
-                                child: SingleChildScrollView(
-                                  controller: _explanationScroll,
-                                  physics: const BouncingScrollPhysics(),
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: scientificBody,
-                                ),
+                              child: _OwnedScrollPane(
+                                key: ValueKey('exp_${q.id}_${widget.checkpointIndex}'),
+                                padding: const EdgeInsets.only(right: 6),
+                                child: scientificBody,
                               ),
                             ),
                           ],
@@ -1015,9 +990,9 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(
-                      child: SingleChildScrollView(
-                        controller: _explanationScroll,
-                        physics: const BouncingScrollPhysics(),
+                      child: _OwnedScrollPane(
+                        key: ValueKey('exp_port_${q.id}_${widget.checkpointIndex}'),
+                        showScrollbar: false,
                         padding: const EdgeInsets.all(15),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1547,6 +1522,8 @@ class _ClinicalMiniDiagramState extends State<_ClinicalMiniDiagram>
       'systemic_mici' => 'SCHÉMA • ATTEINTE SYSTÉMIQUE MICI',
       'biotherapy_tnf' => 'SCHÉMA • ACTION ANTI-TNF & OBSERVANCE',
       'biomarker_labs' => 'SCHÉMA • BIOLOGIE & DÉPISTAGE COLIQUE',
+      'colonoscopy_watch' => 'SCHÉMA • COLOSCOPIE & CICATRISATION',
+      'nutrition_balance' => 'SCHÉMA • NUTRITION & CALCIUM',
       'pregnancy_genetics' => 'SCHÉMA • SUSCEPTIBILITÉ GÉNÉTIQUE',
       'pregnancy_care' => 'SCHÉMA • GROSSESSE EN RÉMISSION',
       'breastfeeding_mici' => 'SCHÉMA • ALLAITEMENT SÉCURISÉ',
@@ -1766,6 +1743,7 @@ class _ClinicalDiagramPainter extends CustomPainter {
 
       case 'biomarker_labs':
       case 'emergency_nursing':
+      case 'colonoscopy_watch':
         final wave = Path()..moveTo(w * 0.08, cy);
         for (double x = w * 0.08; x <= w * 0.92; x += 4) {
           final norm = (x - w * 0.08) / (w * 0.84);
@@ -1775,6 +1753,19 @@ class _ClinicalDiagramPainter extends CustomPainter {
           wave.lineTo(x, cy + spike);
         }
         canvas.drawPath(wave, linePaint..color = const Color(0xFF6EE7B7));
+        break;
+
+      case 'nutrition_balance':
+        final pCenter = Offset(w * 0.5, cy);
+        canvas.drawCircle(pCenter, 22, linePaint..color = const Color(0xFF5EEAD4));
+        for (int i = 0; i < 4; i++) {
+          final ang = t * math.pi * 2 + i * math.pi / 2;
+          canvas.drawCircle(
+            pCenter + Offset(math.cos(ang) * 11, math.sin(ang) * 11),
+            4.2,
+            fillPaint..color = i.isEven ? const Color(0xFF34D399) : const Color(0xFFFBBF24),
+          );
+        }
         break;
 
       case 'pregnancy_care':
@@ -1838,4 +1829,48 @@ class _ClinicalDiagramPainter extends CustomPainter {
       oldDelegate.t != t ||
       oldDelegate.diagramType != diagramType ||
       oldDelegate.isCelebration != isCelebration;
+}
+
+/// Chaque panneau défilant possède son propre ScrollController créé et libéré
+/// localement afin d'éviter tout conflit ScrollPosition lors des transitions.
+class _OwnedScrollPane extends StatefulWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final bool showScrollbar;
+
+  const _OwnedScrollPane({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.showScrollbar = true,
+  });
+
+  @override
+  State<_OwnedScrollPane> createState() => _OwnedScrollPaneState();
+}
+
+class _OwnedScrollPaneState extends State<_OwnedScrollPane> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scrollView = SingleChildScrollView(
+      controller: _controller,
+      physics: const BouncingScrollPhysics(),
+      padding: widget.padding,
+      child: widget.child,
+    );
+    if (!widget.showScrollbar) return scrollView;
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      child: scrollView,
+    );
+  }
 }

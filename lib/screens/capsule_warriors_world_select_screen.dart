@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../audio/audio_service.dart';
 import '../models/game_progress.dart';
-import '../models/gastro_question.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_world.dart';
 import '../services/storage_service.dart';
 import '../theme/capsule_theme.dart';
@@ -116,7 +116,7 @@ class _CapsuleWarriorsWorldSelectScreenState
     final totalStages = GastroWorld.worlds.length;
     final completionRatio =
         totalStages > 0 ? (completedCount / totalStages).clamp(0.0, 1.0) : 0.0;
-    final totalQuestionsCount = allGastroQuestions.length;
+    final totalQuestionsCount = gastroQuestQuestions.length;
 
     return Scaffold(
       backgroundColor: CapsuleColors.deepOcean,
@@ -346,7 +346,7 @@ class _CapsuleWarriorsWorldSelectScreenState
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            '7 ÉTAPES DIGESTIVES • $totalQuestionsCount QUESTIONS CLINIQUES',
+            '7 STAGES GASTRIQUES • $totalQuestionsCount QCM • ${gastroQuestInfoCards.length} INFOS',
             maxLines: 1,
             style: GoogleFonts.inter(
               color: CapsuleColors.cyanGlow,
@@ -416,13 +416,28 @@ class _CapsuleWarriorsWorldSelectScreenState
 
   String _formatStageNum(int n) => n < 10 ? '0$n' : '$n';
 
+  String _stageContentLabel(int sectorId, {bool compact = false}) {
+    final qCount = getGastroQuestQuestionsForStage(sectorId).length;
+    final iCount = getGastroQuestInfosForStage(sectorId).length;
+    if (compact) {
+      if (qCount > 0 && iCount > 0) return '${qCount}Q•${iCount}i';
+      if (qCount > 0) return '$qCount QCM';
+      if (iCount > 0) return '$iCount Info${iCount > 1 ? 's' : ''}';
+      return 'Libre';
+    }
+    final parts = <String>[];
+    if (qCount > 0) parts.add('$qCount QCM');
+    if (iCount > 0) parts.add('$iCount Info${iCount > 1 ? 's' : ''}');
+    return parts.isEmpty ? 'Libre' : parts.join(' • ');
+  }
+
   /// Landscape / Desktop Card
   Widget _buildHorizontalStageCard(int stageNumber, GastroWorld world, bool isShortLandscape) {
     final isUnlocked = _progress.isWorldUnlocked(stageNumber);
     final isCompleted = _progress.isWorldCompleted(stageNumber);
     final stars = _progress.getStars(stageNumber);
     final sectorId = ((stageNumber - 1) % 7) + 1;
-    final qLabel = sectorId == 7 ? 'Synthèse' : '${world.questionIds.length} Q';
+    final qLabel = _stageContentLabel(sectorId, compact: true);
 
     return Container(
       width: isShortLandscape ? 210 : 238,
@@ -468,26 +483,37 @@ class _CapsuleWarriorsWorldSelectScreenState
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'STAGE ${_formatStageNum(stageNumber)}',
-                          style: GoogleFonts.orbitron(
-                            fontSize: isShortLandscape ? 12 : 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: isUnlocked ? world.primaryColor : CapsuleColors.textMuted,
+                        Flexible(
+                          child: Text(
+                            'STAGE ${_formatStageNum(stageNumber)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.orbitron(
+                              fontSize: isShortLandscape ? 12 : 13.5,
+                              fontWeight: FontWeight.w900,
+                              color: isUnlocked ? world.primaryColor : CapsuleColors.textMuted,
+                            ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: CapsuleColors.deepOcean.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            qLabel,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              color: CapsuleColors.cyanGlow,
-                              fontWeight: FontWeight.w800,
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: CapsuleColors.deepOcean.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                qLabel,
+                                maxLines: 1,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  color: CapsuleColors.cyanGlow,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -814,7 +840,7 @@ class _CapsuleWarriorsWorldSelectScreenState
     final isCompleted = _progress.isWorldCompleted(stageNumber);
     final stars = _progress.getStars(stageNumber);
     final sectorId = ((stageNumber - 1) % 7) + 1;
-    final qLabel = sectorId == 7 ? 'Synthèse' : '${world.questionIds.length} Questions';
+    final qLabel = _stageContentLabel(sectorId);
 
     return Opacity(
       opacity: isUnlocked ? 1.0 : 0.62,

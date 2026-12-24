@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../models/game_progress.dart';
 import '../services/storage_service.dart';
@@ -12,6 +14,7 @@ import 'arcade_game_controller.dart';
 import 'arcade_game_painter.dart';
 import 'arcade_hud_overlay.dart';
 import 'checkpoint_question_dialog.dart';
+import 'pedagogical_info_overlay.dart';
 import '../screens/capsule_warriors_pause_screen.dart';
 import '../screens/capsule_warriors_revision_stage_screen.dart';
 import '../screens/capsule_warriors_stage_victory_screen.dart';
@@ -43,6 +46,7 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
   late final ArcadeGameController _controller;
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
+  bool _showStageTransitionBanner = true;
 
   final FocusNode _focusNode = FocusNode();
   Offset? _mousePosition;
@@ -73,6 +77,11 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
       _controller.start();
       _syncTickerState();
       _focusNode.requestFocus();
+      Future.delayed(const Duration(milliseconds: 1400), () {
+        if (mounted) {
+          setState(() => _showStageTransitionBanner = false);
+        }
+      });
     });
   }
 
@@ -204,28 +213,58 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                   : null,
               child: Stack(
                 children: [
-                  // 1. Live 2D Canvas isolated in RepaintBoundary + Mouse Aiming Listener
+                  // 1. Live 2D Canvas isolated in RepaintBoundary + Manual Mouse Cursor & Canvas Touch Steering
                   Positioned.fill(
                     child: MouseRegion(
                       onHover: (event) {
                         _mousePosition = event.localPosition;
+                        if (_controller.state == GameState.playing ||
+                            _controller.state == GameState.bossFight ||
+                            _controller.state == GameState.bossIntro) {
+                          _controller.setPointerTargetScreen(event.localPosition);
+                        }
+                      },
+                      onExit: (_) {
+                        _controller.clearPointerTarget();
                       },
                       child: Listener(
                         onPointerDown: (event) {
-                          if (event.kind == PointerDeviceKind.mouse &&
+                          _mousePosition = event.localPosition;
+                          if (event.kind == PointerDeviceKind.touch ||
+                              event.kind == PointerDeviceKind.stylus) {
+                            if (_controller.state == GameState.playing ||
+                                _controller.state == GameState.bossFight ||
+                                _controller.state == GameState.bossIntro) {
+                              _controller.setPointerTargetScreen(event.localPosition);
+                            }
+                          } else if (event.kind == PointerDeviceKind.mouse &&
                               (_controller.state == GameState.playing ||
                                   _controller.state == GameState.bossFight)) {
-                            _mousePosition = event.localPosition;
+                            _controller.setPointerTargetScreen(event.localPosition);
                             _controller.setShooting(true, _mousePosition);
+                          }
+                        },
+                        onPointerMove: (event) {
+                          _mousePosition = event.localPosition;
+                          if (_controller.state == GameState.playing ||
+                              _controller.state == GameState.bossFight ||
+                              _controller.state == GameState.bossIntro) {
+                            _controller.setPointerTargetScreen(event.localPosition);
                           }
                         },
                         onPointerUp: (event) {
                           if (event.kind == PointerDeviceKind.mouse) {
                             _controller.setShooting(false);
+                          } else {
+                            _controller.clearPointerTarget();
                           }
                         },
                         onPointerCancel: (event) {
-                          _controller.setShooting(false);
+                          if (event.kind == PointerDeviceKind.mouse) {
+                            _controller.setShooting(false);
+                          } else {
+                            _controller.clearPointerTarget();
+                          }
                         },
                         child: RepaintBoundary(
                           child: ClipRect(
@@ -261,15 +300,15 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                 ),
                               ),
 
-                              // 3. Educational Question Dialog (Checkpoints)
+                              // 3. Educational Question Dialog (QCM Checkpoints)
                               if (_controller.state == GameState.checkpoint &&
-                                  _controller.activeCheckpoint != null)
+                                  _controller.activeCheckpoint?.question != null)
                                 Positioned.fill(
                                   child: CheckpointQuestionDialog(
-                                    question: _controller.activeCheckpoint!.question,
+                                    question: _controller.activeCheckpoint!.question!,
                                     checkpointIndex: _controller.activeCheckpoint!.index,
                                     isRevisionMode: _controller.activeCheckpoint!.isRevision,
-                                    totalQuestionsInStage: _controller.checkpoints.length,
+                                    totalQuestionsInStage: _controller.qcmCheckpoints.length,
                                     playerHearts: _controller.player.hearts,
                                     playerMaxHearts: _controller.player.maxHearts,
                                     damageMultiplier: _controller.player.knowledgeDamageMultiplier,
@@ -278,6 +317,21 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                         selectedOptionIndex: selectedIdx,
                                         isCorrect: isCorrect,
                                       );
+                                      StorageService().saveProgress(_controller.progress);
+                                      _focusNode.requestFocus();
+                                    },
+                                  ),
+                                ),
+
+                              // 3B. Integrated Pedagogical Information Sequence (Non-QCM learning cards)
+                              if (_controller.state == GameState.info &&
+                                  _controller.activeInfoCard != null)
+                                Positioned.fill(
+                                  child: PedagogicalInfoOverlay(
+                                    info: _controller.activeInfoCard!,
+                                    encounterIndex: _controller.activeInfoCheckpoint?.index ?? 1,
+                                    onContinue: () {
+                                      _controller.completeInfoCard();
                                       StorageService().saveProgress(_controller.progress);
                                       _focusNode.requestFocus();
                                     },
@@ -294,10 +348,12 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                         _controller.isBonusRevisionChallenge,
                                     score: _controller.score,
                                     starsOverride: _controller.lastStarsEarned,
-                                    questionsCorrect: _controller.correctAnswersInStage,
-                                    questionsTotal: _controller.checkpoints.isNotEmpty
-                                        ? _controller.checkpoints.length
-                                        : 1,
+                                    questionsCorrect: _controller.qcmCheckpoints.isNotEmpty
+                                        ? _controller.correctAnswersInStage
+                                        : _controller.infoCheckpoints.length,
+                                    questionsTotal: _controller.qcmCheckpoints.isNotEmpty
+                                        ? _controller.qcmCheckpoints.length
+                                        : math.max(1, _controller.infoCheckpoints.length),
                                     deaths: _controller.revivesCount,
                                     collectibles: _controller.crystalsCollected,
                                     secondsElapsed: _controller.gameTime.toInt(),
@@ -393,6 +449,64 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                             ],
                           );
                         },
+                      ),
+                    ),
+                  ),
+                  // 3. Smooth Short Animated Stage Intro Transition Banner
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _showStageTransitionBanner ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 450),
+                        curve: Curves.easeOutCubic,
+                        child: Container(
+                          color: CapsuleColors.deepOcean.withValues(alpha: 0.42),
+                          alignment: Alignment.center,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF0E4974), Color(0xFF146582)],
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: _controller.world.primaryColor,
+                                width: 2.0,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _controller.world.primaryColor.withValues(alpha: 0.35),
+                                  blurRadius: 24,
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _controller.isRevisionStage
+                                      ? 'STAGE SPÉCIAL DE RÉVISION'
+                                      : 'STAGE ${_controller.level} • ${_controller.world.name}',
+                                  style: GoogleFonts.orbitron(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  _controller.world.organZone,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: const Color(0xFF5EEAD4),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

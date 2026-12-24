@@ -30,7 +30,7 @@ void main() {
     await tester.tap(find.text('PROGRESSION'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('PROGRESSION & RÉCOMPENSES'), findsOneWidget);
-    expect(find.text('VOIR LES 27 FICHES CLINIQUES'), findsOneWidget);
+    expect(find.text('VOIR LES FICHES & QCM CLINIQUES'), findsOneWidget);
   });
 
   testWidgets('Intro screen auto-transitions to mission selection without stalling on logo', (WidgetTester tester) async {

@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../audio/audio_service.dart';
 import '../models/game_progress.dart';
-import '../models/gastro_question.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_world.dart';
 import '../theme/capsule_theme.dart';
 import 'capsule_warriors_review_screen.dart';
@@ -54,14 +54,14 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
 
   int get _correctQuestionsCount {
     int count = 0;
-    for (final isCorrect in widget.progress.questionsAnswered.values) {
-      if (isCorrect) count++;
+    for (final q in gastroQuestQuestions) {
+      if (widget.progress.questionsAnswered[q.id] == true) count++;
     }
-    return count > 0 ? count : widget.progress.masteredQuestions.length;
+    return count;
   }
 
   String _calculateGrade(int correctCount) {
-    final total = allGastroQuestions.length;
+    final total = gastroQuestQuestions.length;
     final ratio = total > 0 ? correctCount / total : 0.0;
     if (ratio >= 0.85) return 'MAJOR DE PROMOTION • MENTION TRÈS BIEN';
     if (ratio >= 0.70) return 'CERTIFIÉ AVEC ÉLOGES • MENTION BIEN';
@@ -72,7 +72,7 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
   void _onShare() {
     _audio.playClick();
     final correct = _correctQuestionsCount;
-    final total = allGastroQuestions.length;
+    final total = gastroQuestQuestions.length;
     final text = 'J\'ai terminé CAPSULE WARRIORS avec ${widget.progress.totalScore} PTS et $correct/$total questions correctes !';
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -218,7 +218,7 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
   }
 
   Widget _buildMetricsAndTrophy(int correctCount, bool isCompact) {
-    final totalQuestions = allGastroQuestions.length;
+    final totalQuestions = gastroQuestQuestions.length;
     return LayoutBuilder(
       builder: (context, constraints) {
         final isNarrow = constraints.maxWidth < 520;
@@ -381,8 +381,9 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
   }
 
   Widget _buildRevisionTopicsSection() {
-    final revisionIds = widget.progress.revisionQueue;
-    final totalQuestions = allGastroQuestions.length;
+    final validQIds = gastroQuestQuestions.map((q) => q.id).toSet();
+    final revisionIds = widget.progress.revisionQueue.where(validQIds.contains).toList();
+    final totalQuestions = gastroQuestQuestions.length;
 
     return Container(
       width: double.infinity,
@@ -433,7 +434,7 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
               spacing: 8,
               runSpacing: 8,
               children: revisionIds.map((qId) {
-                final q = allGastroQuestions.firstWhere((item) => item.id == qId);
+                final q = findGastroQuestQuestionById(qId) ?? gastroQuestQuestions.first;
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -591,7 +592,7 @@ class _TrophyMedalPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
 
     // Medal colors based on score
-    final isGold = correctCount >= 24;
+    final isGold = correctCount >= 7;
     final primaryMedal = isGold ? CapsuleColors.gold : const Color(0xFFCBD5E1);
     final secondaryMedal = isGold ? const Color(0xFFB45309) : const Color(0xFF64748B);
 

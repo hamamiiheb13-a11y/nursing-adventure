@@ -1,64 +1,107 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nursing_adventure/models/gastro_quest_content.dart';
 import 'package:nursing_adventure/models/gastro_question.dart';
 import 'package:nursing_adventure/models/gastro_world.dart';
 import 'package:nursing_adventure/models/game_progress.dart';
 
 void main() {
-  group('Gastro Quest 27 Questions & 7 Worlds Validation', () {
-    test('Must contain exactly 27 questions from the official PFE questionnaire and 7 worlds', () {
-      expect(allGastroQuestions.length, 27);
+  group('Gastro Quest Rebuilt Content (8 Verbatim PDF QCMs & 9 Pedagogical Infos)', () {
+    test('Contains 8 required PDF QCMs, 9 Info modules, zero deleted questions, and zero boss/bacteria names', () {
+      expect(gastroQuestQuestions.length, 8);
+      expect(gastroQuestInfoCards.length, 9);
       expect(GastroWorld.worlds.length, 7);
-      for (int i = 0; i < 7; i++) {
-        expect(GastroWorld.worlds[i].id, i + 1);
-        expect(GastroWorld.worlds[i].bossName.isNotEmpty, true);
-        expect(GastroWorld.worlds[i].organZone.isNotEmpty, true);
-        expect(GastroWorld.worlds[i].acquiredSkills.isNotEmpty, true);
+
+      // Required Category B QCM IDs: Q2, Q3, Q5, Q7, Q12, Q16, Q27, Q30
+      final qIds = gastroQuestQuestions.map((q) => q.id).toSet();
+      expect(qIds, equals({2, 3, 5, 7, 12, 16, 27, 30}));
+
+      // Category A Deleted IDs: Q1, Q6, Q8, Q20, Q22, Q33 must NEVER appear
+      expect(deletedPdfQuestionNumbers, equals({1, 6, 8, 20, 22, 33}));
+      for (final deletedId in deletedPdfQuestionNumbers) {
+        expect(qIds.contains(deletedId), false);
+        expect(findGastroQuestQuestionById(deletedId), isNull);
+        for (final info in gastroQuestInfoCards) {
+          expect(info.sourceQuestionNumbers.contains(deletedId), false);
+        }
       }
+
+      // Ambiguity resolved cleanly: Q16 appears ONLY once as a QCM, not inside Info Q14+Q15
+      final nutritionInfo = gastroQuestInfoCards.firstWhere((c) => c.id == 'info_q14_q15');
+      expect(nutritionInfo.sourceQuestionNumbers, equals([14, 15]));
+      expect(nutritionInfo.sourceQuestionNumbers.contains(16), false);
+
+      // All 7 Worlds contain zero boss or bacteria names
+      const forbiddenNames = [
+        'helicobacter',
+        'colossus',
+        'behemoth',
+        'hydra',
+        'chromosoma',
+        'auto-immuno',
+        'alpha-cure',
+        'boss',
+        'bactér',
+      ];
+      for (int i = 0; i < 7; i++) {
+        final w = GastroWorld.worlds[i];
+        expect(w.id, i + 1);
+        expect(w.organZone.isNotEmpty, true);
+        expect(w.acquiredSkills.isNotEmpty, true);
+        final combined = '${w.name} ${w.subtitle} ${w.description} ${w.bossName} ${w.bossDescription}'.toLowerCase();
+        for (final forbidden in forbiddenNames) {
+          expect(combined.contains(forbidden), false, reason: 'World ${w.id} leaked $forbidden');
+        }
+      }
+
+      // Legacy Hospital Services / Endoscopy question list remains strictly untouched
+      expect(allGastroQuestions.length, 27);
     });
 
-    test('Questions distribution across worlds must be 4, 5, 3, 5, 7, 3, and dynamic revision in World 7', () {
-      final w1 = allGastroQuestions.where((q) => q.worldId == 1).toList();
-      final w2 = allGastroQuestions.where((q) => q.worldId == 2).toList();
-      final w3 = allGastroQuestions.where((q) => q.worldId == 3).toList();
-      final w4 = allGastroQuestions.where((q) => q.worldId == 4).toList();
-      final w5 = allGastroQuestions.where((q) => q.worldId == 5).toList();
-      final w6 = allGastroQuestions.where((q) => q.worldId == 6).toList();
-
-      expect(w1.length, 4, reason: 'Monde 1 must have 4 questions (Q1-Q4)');
-      expect(w2.length, 5, reason: 'Monde 2 must have 5 questions (Q5-Q9)');
-      expect(w3.length, 3, reason: 'Monde 3 must have 3 questions (Q10-Q12)');
-      expect(w4.length, 5, reason: 'Monde 4 must have 5 questions (Q13-Q17)');
-      expect(w5.length, 7, reason: 'Monde 5 must have 7 questions (Q18-Q24)');
-      expect(w6.length, 3, reason: 'Monde 6 must have 3 questions (Q25-Q27)');
-      expect(GastroWorld.worlds[6].questionIds.isEmpty, true, reason: 'Monde 7 is dynamic revision mode');
-
-      expect(w1.length + w2.length + w3.length + w4.length + w5.length + w6.length, 27);
-    });
-
-    test('Every question has valid options, correct index, explanation, and educational summary card', () {
-      for (int i = 0; i < allGastroQuestions.length; i++) {
-        final q = allGastroQuestions[i];
-        expect(q.id, i + 1, reason: 'Question id must match index + 1');
+    test('Every rebuilt QCM & Info card has valid verbatim options, explanations, and stage mapping', () {
+      for (final q in gastroQuestQuestions) {
         expect(q.questionText.isNotEmpty, true);
-        expect(q.options.length, greaterThanOrEqualTo(2));
+        expect(q.options.length, greaterThanOrEqualTo(3));
         expect(q.correctOptionIndex, inInclusiveRange(0, q.options.length - 1));
         expect(q.explanation.isNotEmpty, true);
         expect(q.anatomicalTheme.isNotEmpty, true);
         expect(q.ficheTitle.isNotEmpty, true);
         expect(q.fichePoints.isNotEmpty, true);
-
-        // Check options are non-empty
+        expect(q.worldId, inInclusiveRange(1, 7));
         for (final opt in q.options) {
           expect(opt.isNotEmpty, true);
         }
       }
+
+      for (final info in gastroQuestInfoCards) {
+        expect(info.title.isNotEmpty, true);
+        expect(info.structuredPoints.isNotEmpty, true);
+        expect(info.keyTakeaway.isNotEmpty, true);
+        expect(info.stageId, inInclusiveRange(1, 7));
+      }
     });
 
-    test('Question IDs are consecutive from 1 to 27', () {
-      for (int i = 0; i < 27; i++) {
-        expect(allGastroQuestions[i].id, i + 1);
-        expect(allGastroQuestions[i].originalNumber, i + 1);
-      }
+    test('Schema v2 migration resets stale v1 1..27 question history while preserving audio & profile', () {
+      final legacyV1Json = {
+        'playerId': 'legacy-nurse',
+        'playerName': 'Amine',
+        'currentStage': 3,
+        'totalScore': 1400,
+        'totalXP': 500,
+        'musicEnabled': false,
+        'sfxEnabled': true,
+        'questionsAnswered': {'1': true, '6': false, '8': true},
+        'revisionQueue': [6, 20],
+        'masteredQuestions': [1, 8, 22],
+      };
+      final migrated = GameProgress.fromJson(legacyV1Json);
+      expect(migrated.schemaVersion, GameProgress.currentSchemaVersion);
+      expect(migrated.playerId, 'legacy-nurse');
+      expect(migrated.playerName, 'Amine');
+      expect(migrated.musicEnabled, false);
+      expect(migrated.questionsAnswered, isEmpty);
+      expect(migrated.revisionQueue, isEmpty);
+      expect(migrated.masteredQuestions, isEmpty);
+      expect(migrated.currentStage, 1);
     });
   });
 
@@ -74,14 +117,16 @@ void main() {
 
     test('Completing Stage 1 unlocks Stage 2 and updates stats', () {
       final progress = GameProgress();
-      progress.answerQuestion(1, true);
+      progress.answerQuestion(27, true);
+      progress.markInfoViewed('info_28_25_26');
       progress.completeStage(1, 3, 500);
 
       expect(progress.isWorldCompleted(1), true);
       expect(progress.currentStage, 2);
       expect(progress.isWorldUnlocked(2), true);
       expect(progress.isWorldUnlocked(3), false);
-      expect(progress.totalXP, 350); // 50 for question + 3*100 for stage
+      expect(progress.viewedInfoIds.contains('info_28_25_26'), true);
+      expect(progress.totalXP, 410); // 50 QCM + 60 Info + 3*100 stage
       expect(progress.getStars(1), 3);
       expect(progress.correctCount, 1);
     });

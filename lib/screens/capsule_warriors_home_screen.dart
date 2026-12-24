@@ -1318,7 +1318,7 @@ class _ProgressionRewardsDialog extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.menu_book_rounded, size: 18),
                 label: Text(
-                  'VOIR LES 27 FICHES CLINIQUES',
+                  'VOIR LES FICHES & QCM CLINIQUES',
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w900, fontSize: 12),
                 ),
                 onPressed: onOpenFiches,

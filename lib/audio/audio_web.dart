@@ -103,6 +103,12 @@ external void _nursingAudioPlayStageSelect();
 @JS('NursingAudio.playExplanationOpen')
 external void _nursingAudioPlayExplanationOpen();
 
+@JS('NursingAudio.playInfoOpen')
+external void _nursingAudioPlayInfoOpen();
+
+@JS('NursingAudio.playSwimRipple')
+external void _nursingAudioPlaySwimRipple();
+
 @JS('NursingAudio.startBgm')
 external void _nursingAudioStartBgm(int stageId);
 
@@ -369,6 +375,20 @@ class AudioPlatformService implements AudioServiceInterface {
   void playExplanationOpen() {
     try {
       _nursingAudioPlayExplanationOpen();
+    } catch (_) {}
+  }
+
+  @override
+  void playInfoOpen() {
+    try {
+      _nursingAudioPlayInfoOpen();
+    } catch (_) {}
+  }
+
+  @override
+  void playSwimRipple() {
+    try {
+      _nursingAudioPlaySwimRipple();
     } catch (_) {}
   }
 

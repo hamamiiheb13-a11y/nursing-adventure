@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/gastro_question.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_world.dart';
 import '../models/game_progress.dart';
 import '../audio/audio_service.dart';
@@ -13,6 +14,7 @@ enum GameState {
   playing,
   paused,
   checkpoint,
+  info,
   bossIntro,
   bossFight,
   bossDefeatAnim,
@@ -95,8 +97,17 @@ class ArcadeGameController extends ChangeNotifier {
   int _bossAttackIndex = 0;
   int _nextDynamicId = 5000;
 
+  // Manual pointer steering state (mouse cursor & canvas touch)
+  Offset? _pointerTargetScreen;
+  bool _usePointerFollow = false;
+
   ArcadeCheckpoint? activeCheckpoint;
+  GastroInfoCard? activeInfoCard;
+  ArcadeCheckpoint? activeInfoCheckpoint;
   bool isBossDefeated = false;
+
+  Iterable<ArcadeCheckpoint> get qcmCheckpoints => checkpoints.where((c) => c.isQcm);
+  Iterable<ArcadeCheckpoint> get infoCheckpoints => checkpoints.where((c) => c.isInfo);
 
   ArcadeGameController({
     required this.level,
@@ -151,18 +162,16 @@ class ArcadeGameController extends ChangeNotifier {
     if (revisionNumber != null) {
       if (!isBonusRevisionChallenge) {
         // One special Revision Stage after Stage 7: strictly contains ONLY
-        // the questions missed across Stages 1-7 (never repeating already-right ones).
+        // the QCMs missed across Stages 1-7 (Q2, Q3, Q5, Q7, Q12, Q16, Q27, Q30).
         final mistakeIds = progress.getMistakesForCycle(1);
         for (int i = 0; i < mistakeIds.length; i++) {
-          final q = allGastroQuestions.firstWhere(
-            (item) => item.id == mistakeIds[i],
-            orElse: () => allGastroQuestions.first,
-          );
-          if (!checkpoints.any((cp) => cp.question.id == q.id)) {
+          final q = findGastroQuestQuestionById(mistakeIds[i]);
+          if (q != null && !checkpoints.any((cp) => cp.question?.id == q.id)) {
             checkpoints.add(
               ArcadeCheckpoint(
                 index: checkpoints.length + 1,
                 worldX: 960.0 + checkpoints.length * 1050.0,
+                kind: CheckpointKind.qcm,
                 question: q,
                 isRevision: true,
               ),
@@ -171,15 +180,16 @@ class ArcadeGameController extends ChangeNotifier {
         }
       } else {
         final bonusQuestions = <GastroQuestion>[
-          allGastroQuestions[3],
-          allGastroQuestions[11],
-          allGastroQuestions[26],
+          findGastroQuestQuestionById(2) ?? gastroQuestQuestions.first,
+          findGastroQuestQuestionById(12) ?? gastroQuestQuestions.first,
+          findGastroQuestQuestionById(30) ?? gastroQuestQuestions.last,
         ];
         for (int i = 0; i < bonusQuestions.length; i++) {
           checkpoints.add(
             ArcadeCheckpoint(
               index: i + 1,
               worldX: 960.0 + i * 1100.0,
+              kind: CheckpointKind.qcm,
               question: bonusQuestions[i],
               isRevision: true,
             ),
@@ -190,39 +200,30 @@ class ArcadeGameController extends ChangeNotifier {
     }
 
     final int sectorId = level.clamp(1, 7);
-    if (sectorId >= 1 && sectorId <= 6) {
-      final stageQuestions =
-          allGastroQuestions.where((q) => q.worldId == sectorId).toList();
-      for (int i = 0; i < stageQuestions.length; i++) {
+    final stageInfos = getGastroQuestInfosForStage(sectorId);
+    final stageQuestions = getGastroQuestQuestionsForStage(sectorId);
+
+    // Interleave pedagogical Info Cards before matching Stage QCMs cleanly
+    int infoIdx = 0;
+    int qcmIdx = 0;
+    while (infoIdx < stageInfos.length || qcmIdx < stageQuestions.length) {
+      if (infoIdx < stageInfos.length) {
         checkpoints.add(
           ArcadeCheckpoint(
-            index: i + 1,
-            worldX: 960.0 + i * 1050.0,
-            question: stageQuestions[i],
-            isRevision: false,
+            index: checkpoints.length + 1,
+            worldX: 960.0 + checkpoints.length * 1050.0,
+            kind: CheckpointKind.info,
+            infoCard: stageInfos[infoIdx++],
           ),
         );
       }
-    } else {
-      // Stage 7: Final Sanctuary Synthesis (prioritizes unanswered/missed cases first before defaults)
-      final unmastered = allGastroQuestions
-          .where((q) => progress.questionsAnswered[q.id] != true)
-          .take(3)
-          .toList();
-      final masterQuestions = unmastered.isNotEmpty
-          ? unmastered
-          : <GastroQuestion>[
-              allGastroQuestions[3],
-              allGastroQuestions[11],
-              allGastroQuestions[26],
-            ];
-      for (int i = 0; i < masterQuestions.length; i++) {
+      if (qcmIdx < stageQuestions.length) {
         checkpoints.add(
           ArcadeCheckpoint(
-            index: i + 1,
-            worldX: 960.0 + i * 1100.0,
-            question: masterQuestions[i],
-            isRevision: false,
+            index: checkpoints.length + 1,
+            worldX: 960.0 + checkpoints.length * 1050.0,
+            kind: CheckpointKind.qcm,
+            question: stageQuestions[qcmIdx++],
           ),
         );
       }
@@ -232,30 +233,33 @@ class ArcadeGameController extends ChangeNotifier {
   void _distributeCheckpointPositions() {
     final count = checkpoints.length;
     if (count == 0) return;
-    const double startX = 980.0;
-    final double endX = math.max(startX + 600.0, totalDistance - 1550.0);
+    const double startX = 960.0;
+    final double endX = math.max(startX + 600.0, totalDistance - 1500.0);
     final double span = math.max(600.0, endX - startX);
     for (int i = 0; i < count; i++) {
       final t = count == 1 ? 0.5 : (i / (count - 1));
-      final updated = ArcadeCheckpoint(
-        index: checkpoints[i].index,
+      final old = checkpoints[i];
+      checkpoints[i] = ArcadeCheckpoint(
+        index: old.index,
         worldX: startX + span * t,
-        question: checkpoints[i].question,
-        isRevision: checkpoints[i].isRevision,
+        kind: old.kind,
+        question: old.question,
+        infoCard: old.infoCard,
+        isRevision: old.isRevision,
       );
-      checkpoints[i] = updated;
     }
   }
 
   void _generateBackgroundErythrocytes() {
     final rand = math.Random(level * 777);
     backgroundCells.clear();
-    for (int i = 0; i < 14; i++) {
+    // Cleaner, less cluttered organic aquatic droplets
+    for (int i = 0; i < 8; i++) {
       backgroundCells.add(
         BackgroundErythrocyte(
-          position: Offset(rand.nextDouble() * totalDistance, 80.0 + rand.nextDouble() * 360.0),
+          position: Offset(rand.nextDouble() * totalDistance, 85.0 + rand.nextDouble() * 340.0),
           depth: 0.2 + rand.nextDouble() * 0.45,
-          radius: 10.0 + rand.nextDouble() * 14.0,
+          radius: 10.0 + rand.nextDouble() * 12.0,
           wobblePhase: rand.nextDouble() * math.pi * 2,
           rotation: rand.nextDouble() * math.pi * 2,
         ),
@@ -268,7 +272,7 @@ class ArcadeGameController extends ChangeNotifier {
     final rand = math.Random(level * 333);
     int colId = 1;
 
-    for (double x = 300.0; x < totalDistance - 1050.0; x += 210.0 + rand.nextDouble() * 95.0) {
+    for (double x = 340.0; x < totalDistance - 1050.0; x += 285.0 + rand.nextDouble() * 110.0) {
       if (checkpoints.any((cp) => (cp.worldX - x).abs() < 130.0)) continue;
 
       final ceilY = tunnel.getCeilingY(x, 0.0);
@@ -325,7 +329,7 @@ class ArcadeGameController extends ChangeNotifier {
     final rand = math.Random(level * 444 + (revisionNumber ?? 0) * 97);
     int obsId = 1;
     final double diff = _obstacleDifficulty;
-    final double baseSpacing = (352.0 - math.min(level - 1, 10) * 8.0).clamp(260.0, 360.0);
+    final double baseSpacing = (470.0 - math.min(level - 1, 7) * 14.0).clamp(350.0, 480.0);
     // Shuffled deck ensures every stage exhibits rich obstacle variety before repeating.
     final deck = <ObstacleType>[
       ObstacleType.toothyMicrobe,
@@ -576,45 +580,26 @@ class ArcadeGameController extends ChangeNotifier {
   void _generateBoss() {
     List<GastroQuestion> challengeQuestions;
 
-    if (revisionNumber != null) {
-      if (checkpoints.isNotEmpty) {
-        challengeQuestions = [checkpoints.last.question];
-      } else {
-        challengeQuestions = [allGastroQuestions[3], allGastroQuestions[11], allGastroQuestions[26]];
-      }
+    final qcms = qcmCheckpoints.where((c) => c.question != null).map((c) => c.question!).toList();
+    if (qcms.isNotEmpty) {
+      challengeQuestions = [qcms.last];
     } else {
-      final int sectorId = level.clamp(1, 7);
-      if (sectorId >= 1 && sectorId <= 6) {
-        final stageQuestions =
-            allGastroQuestions.where((q) => q.worldId == sectorId).toList();
-        challengeQuestions =
-            stageQuestions.isNotEmpty ? [stageQuestions.last] : [allGastroQuestions.first];
-      } else {
-        challengeQuestions = [
-          allGastroQuestions[3],
-          allGastroQuestions[11],
-          allGastroQuestions[26],
-        ];
-      }
+      challengeQuestions = [gastroQuestQuestions.first];
     }
 
-    // Progressive Boss HP across Stages 1..7 (Stage 1 = 56 HP for clean test parity & ramp)
+    // Progressive zone intensity across Stages 1..7 (no Boss or Bacteria names shown!)
     final int clampedStage = revisionNumber != null ? 6 : level.clamp(1, 7);
     final int bossHp = 44 + clampedStage * 12;
     final bossStartPos = Offset(totalDistance - 240.0, viewportHeight * 0.5);
 
     boss = ArcadeBoss(
-      name: revisionNumber != null
-          ? 'Gardien du Savoir • Synthèse'
-          : world.boss.name,
-      title: revisionNumber != null
-          ? 'Gardien des Connaissances Consolidées'
-          : world.boss.title,
-      dangerLevel: world.bossDangerLevel,
+      name: '',
+      title: '',
+      dangerLevel: '',
       auraColor: revisionNumber != null
           ? const Color(0xFFFBBF24)
-          : world.boss.auraColor,
-      icon: world.boss.icon,
+          : world.primaryColor,
+      icon: world.icon,
       position: bossStartPos,
       homePosition: bossStartPos,
       maxHp: bossHp,
@@ -694,8 +679,20 @@ class ArcadeGameController extends ChangeNotifier {
   }
 
   // =========================================================================
-  // TOUCH & KEYBOARD CONTROLS
+  // 100% MANUAL POINTER, TOUCH & KEYBOARD CONTROLS (ZERO AUTO-MOVEMENT)
   // =========================================================================
+
+  void setPointerTargetScreen(Offset screenPos) {
+    _pointerTargetScreen = screenPos;
+    _usePointerFollow = true;
+    player.pointerTargetWorld = Offset(cameraX + screenPos.dx, screenPos.dy);
+  }
+
+  void clearPointerTarget() {
+    _pointerTargetScreen = null;
+    _usePointerFollow = false;
+    player.pointerTargetWorld = null;
+  }
 
   void setMoveVector(Offset vector) {
     if (vector.distance < 0.08) {
@@ -705,6 +702,9 @@ class ArcadeGameController extends ChangeNotifier {
       player.isMovingLeft = false;
       player.isMovingRight = false;
     } else {
+      _usePointerFollow = false;
+      _pointerTargetScreen = null;
+      player.pointerTargetWorld = null;
       player.moveInput = Offset(
         vector.dx.clamp(-1.0, 1.0),
         vector.dy.clamp(-1.0, 1.0),
@@ -988,6 +988,7 @@ class ArcadeGameController extends ChangeNotifier {
     if (state == GameState.ready ||
         state == GameState.paused ||
         state == GameState.checkpoint ||
+        state == GameState.info ||
         state == GameState.victory ||
         state == GameState.gameOver) {
       return;
@@ -1027,27 +1028,6 @@ class ArcadeGameController extends ChangeNotifier {
       shoot();
     }
 
-    // Smooth Portal Entry Slowdown -> seamless Checkpoint Question Transition
-    if (_pendingCheckpoint != null) {
-      checkpointWarpTimer = math.max(0.0, checkpointWarpTimer - dt);
-      final cp = _pendingCheckpoint!;
-      final ceilY = tunnel.getCeilingY(cp.worldX, gameTime);
-      final floorY = tunnel.getFloorY(cp.worldX, gameTime);
-      final targetPos = Offset(cp.worldX, (ceilY + floorY) * 0.5);
-      player.position = Offset.lerp(player.position, targetPos, math.min(1.0, dt * 8.5))!;
-      player.angle *= 0.82;
-      _updateCamera();
-      _updateParticles(dt);
-      _updateFloatingTexts(dt);
-      if (checkpointWarpTimer <= 0) {
-        _pendingCheckpoint = null;
-        activeCheckpoint = cp;
-        state = GameState.checkpoint;
-      }
-      notifyListeners();
-      return;
-    }
-
     _updatePlayerPhysics(dt);
     _updateCamera();
     _updateProjectiles(dt);
@@ -1067,22 +1047,14 @@ class ArcadeGameController extends ChangeNotifier {
     bossIntroTimer = math.max(0.0, bossIntroTimer - dt);
     bossArenaMix = (bossArenaMix + dt * 0.55).clamp(0.0, 1.0);
     boss.entranceProgress = (1.0 - (bossIntroTimer / 2.5)).clamp(0.0, 1.0);
-    screenShake = math.max(screenShake, (1.0 - boss.entranceProgress) * 0.25);
+    screenShake = math.max(screenShake, (1.0 - boss.entranceProgress) * 0.20);
 
-    // Smoothly frame the Boss Arena
+    // Smoothly frame the final zone while player maintains manual steering control
     final targetCam = math.max(0.0, totalDistance - viewportWidth);
     cameraX += (targetCam - cameraX) * (dt * 4.5).clamp(0.0, 1.0);
+    _updatePlayerPhysics(dt);
 
-    // Move player nicely to the left side of arena
-    final desiredPlayerX = (totalDistance - viewportWidth * 0.74).clamp(cameraX + 60.0, totalDistance - 420.0);
-    final desiredPlayerY = viewportHeight * 0.5;
-    player.position = Offset(
-      player.position.dx + (desiredPlayerX - player.position.dx) * (dt * 3.5).clamp(0.0, 1.0),
-      player.position.dy + (desiredPlayerY - player.position.dy) * (dt * 3.5).clamp(0.0, 1.0),
-    );
-    player.angle *= 0.85;
-
-    // Boss glides dramatically in from the right edge with ambient swirl particles
+    // Final challenge entity glides in from the right edge without displaying any name
     final targetBossX = totalDistance - math.max(165.0, viewportWidth * 0.23);
     final targetBossY = viewportHeight * 0.5;
     boss.homePosition = Offset(targetBossX, targetBossY);
@@ -1100,7 +1072,7 @@ class ArcadeGameController extends ChangeNotifier {
       bossIntroTimer = 0.0;
       state = GameState.bossFight;
       boss.attackCooldown = 1.35;
-      _addFloatingText('COMBAT ENGAGÉ !', boss.position + const Offset(-80, -82), const Color(0xFFFBBF24));
+      _addFloatingText('ZONE FINALE', boss.position + const Offset(-65, -82), const Color(0xFFFBBF24));
     }
   }
 
@@ -1167,71 +1139,93 @@ class ArcadeGameController extends ChangeNotifier {
 
     player.animPhase += dt * 4.5;
 
-    // Progressive capsule speed upgrade based on arsenal + gentle progressive stage pace
+    // Progressive capsule speed scaling — 100% manual control (ZERO auto-forward or auto-wave!)
     final double speedUpgradeMult = (1.0 + (progress.unlockedWeapons.length - 1) * 0.03).clamp(1.0, 1.18);
     final double paceMult = _playerAgilityMultiplier;
-    final double maxSpeed = (player.isBoosted ? 285.0 : 220.0) *
+    final double maxSpeed = (player.isBoosted ? 310.0 : 250.0) *
         speedUpgradeMult *
         paceMult *
         player.joystickSensitivity;
 
-    double targetVx = player.moveInput.dx * maxSpeed;
-    double targetVy = player.moveInput.dy * maxSpeed;
+    double targetVx = 0.0;
+    double targetVy = 0.0;
 
-    // Organ-specific subtle digestive physics cue: Stage 1 gentle esophageal peristaltic lift
-    if (level == 1 && state == GameState.playing) {
-      targetVy += math.sin(gameTime * 2.0) * 11.0;
+    if (player.moveInput.distance > 0.08) {
+      targetVx = player.moveInput.dx * maxSpeed;
+      targetVy = player.moveInput.dy * maxSpeed;
+    } else if (_usePointerFollow && _pointerTargetScreen != null) {
+      final worldTarget = Offset(
+        cameraX + _pointerTargetScreen!.dx,
+        _pointerTargetScreen!.dy,
+      );
+      player.pointerTargetWorld = worldTarget;
+      final delta = worldTarget - player.position;
+      final dist = delta.distance;
+      if (dist > 10.0) {
+        final dir = delta / dist;
+        final speedFactor = (dist / 120.0).clamp(0.18, 1.0);
+        targetVx = dir.dx * maxSpeed * speedFactor;
+        targetVy = dir.dy * maxSpeed * speedFactor;
+      }
     }
 
-    if (state == GameState.bossFight) {
-      // Arena mode: unrestricted 360° piloting without forced forward drift
-    } else {
-      if (player.moveInput.dx >= -0.12) {
-        targetVx = math.max(
-          targetVx,
-          (player.isBoosted ? 195.0 : 118.0) * speedUpgradeMult * paceMult,
-        );
-      }
+    if (state == GameState.playing) {
       _checkMidStageSurprises();
     }
 
-    // Smooth fluid acceleration and organic inertial damping
+    // Smooth viscous aquatic damping (glides naturally to a stop when input stops)
     double currentVx = player.velocity.dx;
     double currentVy = player.velocity.dy;
-    currentVx += (targetVx - currentVx) * math.min(1.0, 8.5 * dt);
-    currentVy += (targetVy - currentVy) * math.min(1.0, 9.5 * dt);
+    currentVx += (targetVx - currentVx) * math.min(1.0, 10.5 * dt);
+    currentVy += (targetVy - currentVy) * math.min(1.0, 10.5 * dt);
+    if (targetVx == 0 && targetVy == 0 && currentVx.abs() < 2.0 && currentVy.abs() < 2.0) {
+      currentVx = 0.0;
+      currentVy = 0.0;
+    }
 
     player.velocity = Offset(currentVx, currentVy);
     player.position += player.velocity * dt;
 
-    // Gentle pitch banking proportional to vertical velocity
-    final targetAngle = (player.velocity.dy / 300.0).clamp(-0.32, 0.32);
-    player.angle += (targetAngle - player.angle) * math.min(1.0, 8.5 * dt);
+    // Gentle liquid rotation tracking movement direction cleanly
+    final double targetAngle = player.velocity.distance > 20.0
+        ? ((player.velocity.dy / 260.0) * (player.velocity.dx < -35.0 ? -0.55 : 1.0)).clamp(-0.34, 0.34)
+        : 0.0;
+    player.angle += (targetAngle - player.angle) * math.min(1.0, 9.0 * dt);
 
     final currentSpeed = player.velocity.distance;
-    final targetFlame = (currentSpeed / 240.0).clamp(0.25, 1.0);
-    player.flameIntensity += (targetFlame - player.flameIntensity) * math.min(1.0, 8.0 * dt);
+    final targetFlame = (currentSpeed / 250.0).clamp(0.0, 1.0);
+    player.flameIntensity += (targetFlame - player.flameIntensity) * math.min(1.0, 9.0 * dt);
+
+    if (player.swimRippleCooldown > 0) {
+      player.swimRippleCooldown = math.max(0.0, player.swimRippleCooldown - dt);
+    }
+    if (currentSpeed > 95.0 && player.swimRippleCooldown <= 0) {
+      player.swimRippleCooldown = 0.45;
+      audio.playSwimRipple();
+    }
 
     player.trailPositions.insert(0, player.position);
     if (player.trailPositions.length > 9) {
       player.trailPositions.removeLast();
     }
 
-    if (player.flameIntensity > 0.42 || player.isThrusting) {
+    if (player.flameIntensity > 0.25 || player.isThrusting) {
       _emitThrusterParticles();
     }
 
-    // Clamp to Arena horizontals during Boss Fight
-    if (state == GameState.bossFight) {
-      final minX = math.max(0.0, cameraX + player.radius + 16.0);
-      final maxX = boss.homePosition.dx - 95.0;
-      if (player.position.dx < minX) {
-        player.position = Offset(minX, player.position.dy);
-        player.velocity = Offset(math.max(0.0, player.velocity.dx), player.velocity.dy);
-      } else if (player.position.dx > maxX) {
-        player.position = Offset(maxX, player.position.dy);
-        player.velocity = Offset(math.min(0.0, player.velocity.dx), player.velocity.dy);
-      }
+    // Clamp to horizontal corridor / final chamber limits so player never leaves circuit
+    final double minX = (state == GameState.bossFight || state == GameState.bossIntro)
+        ? math.max(player.radius + 18.0, cameraX + player.radius + 16.0)
+        : player.radius + 18.0;
+    final double maxX = (state == GameState.bossFight || state == GameState.bossIntro)
+        ? boss.homePosition.dx - 95.0
+        : totalDistance - 180.0;
+    if (player.position.dx < minX) {
+      player.position = Offset(minX, player.position.dy);
+      player.velocity = Offset(math.max(0.0, player.velocity.dx), player.velocity.dy);
+    } else if (player.position.dx > maxX) {
+      player.position = Offset(maxX, player.position.dy);
+      player.velocity = Offset(math.min(0.0, player.velocity.dx), player.velocity.dy);
     }
 
     // Tunnel wall bounds
@@ -1327,9 +1321,10 @@ class ArcadeGameController extends ChangeNotifier {
       cameraX += (targetX - cameraX) * 0.08;
       bossArenaMix = (bossArenaMix + 0.02).clamp(0.0, 1.0);
     } else {
-      // Keep capsule safely at 32% from left edge — always clear of joystick
-      final targetCameraX = player.position.dx - viewportWidth * 0.32;
-      cameraX = math.max(0.0, targetCameraX);
+      // Smoothly follow manual capsule movement within stage bounds
+      final maxCam = math.max(0.0, totalDistance - viewportWidth);
+      final targetCameraX = (player.position.dx - viewportWidth * 0.36).clamp(0.0, maxCam);
+      cameraX += (targetCameraX - cameraX) * 0.14;
     }
   }
 
@@ -1654,7 +1649,7 @@ class ArcadeGameController extends ChangeNotifier {
       screenShake = 0.9;
       _emitHitSparks(boss.position, color: const Color(0xFFFB7185));
       _addFloatingText(
-        'PHASE 2 • FURIE DU BOSS !',
+        'INTENSITÉ ACCRUE !',
         boss.position + const Offset(-45, -82),
         const Color(0xFFFB7185),
       );
@@ -2146,16 +2141,25 @@ class ArcadeGameController extends ChangeNotifier {
       }
     }
 
-    // 7. Educational Checkpoints (smooth portal deceleration + clear nearby projectiles)
-    if (state == GameState.playing && _pendingCheckpoint == null) {
+    // 7. Educational Checkpoints (QCM & Pedagogical Information Encounters — no forced warp!)
+    if (state == GameState.playing) {
       for (final cp in checkpoints) {
-        if (!cp.isTriggered && player.position.dx >= cp.worldX - 42.0) {
+        if (!cp.isTriggered && (player.position.dx - cp.worldX).abs() <= 42.0) {
           cp.isTriggered = true;
-          _pendingCheckpoint = cp;
-          checkpointWarpTimer = 0.34;
           player.isShooting = false;
+          player.velocity = Offset.zero;
+          clearPointerTarget();
           enemyProjectiles.removeWhere((ep) => (ep.position - player.position).distance < 280.0);
-          audio.playCheckpointOpen();
+          if (cp.isInfo && cp.infoCard != null) {
+            activeInfoCheckpoint = cp;
+            activeInfoCard = cp.infoCard;
+            state = GameState.info;
+            audio.playInfoOpen();
+          } else if (cp.isQcm) {
+            activeCheckpoint = cp;
+            state = GameState.checkpoint;
+            audio.playCheckpointOpen();
+          }
           break;
         }
       }
@@ -2193,26 +2197,51 @@ class ArcadeGameController extends ChangeNotifier {
     _addFloatingText('SOUTIEN IMMUNITAIRE !', player.position + const Offset(0, -35), const Color(0xFF34D399));
   }
 
+  /// Completes a mid-game pedagogical Information Card and resumes exploration!
+  void completeInfoCard() {
+    if (activeInfoCard == null) return;
+    final info = activeInfoCard!;
+    final cp = activeInfoCheckpoint;
+    if (cp != null) {
+      cp.isCompleted = true;
+      cp.isAnswerCorrect = true;
+    }
+    progress.markInfoViewed(info.id, bonusXp: 60);
+    earnedXp += 60;
+    score += 150;
+    player.invulnerableTimer = math.max(player.invulnerableTimer, 1.8);
+    player.triggerCollectFlash();
+    enemyProjectiles.removeWhere((ep) => (ep.position - player.position).distance < 260.0);
+    audio.playCorrect();
+    _addFloatingText('SAVOIR INTÉGRÉ +60 XP', player.position + const Offset(40, -34), const Color(0xFF34D399));
+
+    activeInfoCard = null;
+    activeInfoCheckpoint = null;
+    state = GameState.playing;
+    notifyListeners();
+  }
+
   /// Validates an educational checkpoint and upgrades capsule power!
   void answerCheckpoint({required int selectedOptionIndex, required bool isCorrect}) {
-    if (activeCheckpoint == null) return;
+    if (activeCheckpoint == null || activeCheckpoint!.question == null) return;
 
     final cp = activeCheckpoint!;
+    final q = cp.question!;
     cp.isCompleted = true;
     cp.isAnswerCorrect = isCorrect;
 
     if (revisionNumber != null) {
-      revisionAnswersInStage[cp.question.id] = isCorrect;
+      revisionAnswersInStage[q.id] = isCorrect;
       progress.recordRevisionAnswer(
         revisionNumber: revisionNumber!,
-        questionId: cp.question.id,
+        questionId: q.id,
         selectedOptionIndex: selectedOptionIndex,
         isCorrect: isCorrect,
         earnedXp: isCorrect ? 100 : 35,
       );
     } else {
       progress.recordQuestionAnswer(
-        questionId: cp.question.id,
+        questionId: q.id,
         selectedOptionIndex: selectedOptionIndex,
         isCorrect: isCorrect,
         earnedXp: isCorrect ? 100 : 35,
@@ -2223,12 +2252,12 @@ class ArcadeGameController extends ChangeNotifier {
     if (isCorrect) {
       correctAnswersInStage++;
       if (cp.isRevision) {
-        progress.revisionQueue.remove(cp.question.id);
-        progress.masteredQuestions.add(cp.question.id);
+        progress.revisionQueue.remove(q.id);
+        progress.masteredQuestions.add(q.id);
         _addFloatingText('NOTION MAÎTRISÉE !', player.position + const Offset(0, -45), const Color(0xFFFBBF24));
       }
 
-      // Link knowledge directly to combat effectiveness & weaken the Boss while keeping a real fight!
+      // Link knowledge directly to combat effectiveness & weaken final foyer without boss naming!
       player.knowledgeDamageMultiplier = (1.0 + correctAnswersInStage * 0.30).clamp(1.0, 2.5);
       player.weaponPowerLevel = (1 + (correctAnswersInStage / 2).floor()).clamp(1, 4);
       final minBossFloor = (boss.maxHp * 0.55).round();
@@ -2236,13 +2265,14 @@ class ArcadeGameController extends ChangeNotifier {
         boss.takeDamage(math.min(3, boss.currentHp - minBossFloor));
       }
 
-      if (wrongAnswersInStage == 0 && correctAnswersInStage >= checkpoints.length && checkpoints.isNotEmpty) {
+      final qcmTotal = qcmCheckpoints.length;
+      if (wrongAnswersInStage == 0 && correctAnswersInStage >= qcmTotal && qcmTotal > 0) {
         player.knowledgeDamageMultiplier = 2.5;
         player.weaponPowerLevel = 4;
         player.hasSuperAttack = true;
         player.specialSkillCooldown = 0.0;
         player.activateDoubleShot(30.0);
-        _addFloatingText('SYNERGIE MAXIMALE ! SUPER ATTAQUE PRÊTE !', player.position + const Offset(0, -48), const Color(0xFFFBBF24));
+        _addFloatingText('SYNERGIE MAXIMALE !', player.position + const Offset(0, -48), const Color(0xFFFBBF24));
       }
 
       earnedXp += 100;
@@ -2250,24 +2280,22 @@ class ArcadeGameController extends ChangeNotifier {
       combo += 2;
       if (combo > highestCombo) highestCombo = combo;
       if (combo >= 2) {
-        player.specialSkillCooldown = 0.0; // Combo streak charges Special!
+        player.specialSkillCooldown = 0.0;
       }
       player.boostTimer = 3.0;
       player.invulnerableTimer = math.max(player.invulnerableTimer, 2.0);
       player.heal();
       audio.playCorrect();
-      _addFloatingText('+30% ARME • -3 PV BOSS', player.position + const Offset(55, -36), const Color(0xFF35D39A));
+      _addFloatingText('+30% PUISSANCE • FOYER AFFAIBLI', player.position + const Offset(55, -36), const Color(0xFF35D39A));
     } else {
       wrongAnswersInStage++;
       combo = 0;
       earnedXp += 35;
       audio.playWrong();
-      // Generous grace invulnerability shield when resuming gameplay after reading
       player.invulnerableTimer = 2.5;
       _addFloatingText('EXPLICATION VALIDÉE', player.position + const Offset(55, -36), const Color(0xFFFFB547));
     }
 
-    // Clear nearby enemy projectiles so student never takes an unfair hit right on resume
     enemyProjectiles.removeWhere((ep) => (ep.position - player.position).distance < 260.0);
 
     _pendingCheckpoint = null;
@@ -2328,7 +2356,7 @@ class ArcadeGameController extends ChangeNotifier {
     enemyProjectiles.clear();
     audio.playBossDefeat();
     _emitVictoryConfetti(burstCount: 48);
-    _addFloatingText('BOSS ÉRADIQUÉ !', boss.position, const Color(0xFFFFB547));
+    _addFloatingText('ZONE STABILISÉE !', boss.position, const Color(0xFFFFB547));
     notifyListeners();
   }
 
@@ -2340,10 +2368,11 @@ class ArcadeGameController extends ChangeNotifier {
     score += 1500;
     earnedXp += 400;
 
-    // Coherent 1 / 2 / 3 star thresholds based on educational mastery (never punitive!)
-    final double accuracyRatio = checkpoints.isEmpty
+    // Coherent 1 / 2 / 3 star thresholds based on educational mastery of QCMs
+    final qcmCount = qcmCheckpoints.length;
+    final double accuracyRatio = qcmCount == 0
         ? 1.0
-        : (correctAnswersInStage / checkpoints.length);
+        : (correctAnswersInStage / qcmCount);
     if (wrongAnswersInStage == 0 && accuracyRatio >= 1.0) {
       lastStarsEarned = 3;
     } else if (accuracyRatio >= 0.5) {
@@ -2359,9 +2388,9 @@ class ArcadeGameController extends ChangeNotifier {
         score: score,
         stars: lastStarsEarned,
         correctCount: correctAnswersInStage,
-        totalCount: checkpoints.length,
+        totalCount: qcmCount,
         isBonusChallenge: isBonusRevisionChallenge,
-        questionIdsAsked: checkpoints.map((cp) => cp.question.id).toList(),
+        questionIdsAsked: qcmCheckpoints.where((cp) => cp.question != null).map((cp) => cp.question!.id).toList(),
       );
       progress.updateArcadeStats(
         score: score,

@@ -116,8 +116,12 @@ class RevisionStageResult {
 }
 
 class GameProgress {
+  static const int currentSchemaVersion = 2;
+
+  int schemaVersion;
   String playerId;
   String playerName;
+  Set<String> viewedInfoIds;
   int currentStage; // 1+ across cycles (1-7 Cycle 1, 8-14 Cycle 2, ...)
   Map<int, bool> questionsAnswered; // questionId -> isCorrect
   Map<int, StageResult> stageResults; // stageId -> StageResult
@@ -149,9 +153,11 @@ class GameProgress {
   bool hasSeenTutorial;
 
   GameProgress({
+    this.schemaVersion = currentSchemaVersion,
     this.playerId = '',
     this.playerName = 'Explorateur',
     this.currentStage = 1,
+    Set<String>? viewedInfoIds,
     Map<int, bool>? questionsAnswered,
     Map<int, StageResult>? stageResults,
     Map<int, List<int>>? cycleMistakeQuestionIds,
@@ -178,7 +184,8 @@ class GameProgress {
     this.sfxEnabled = true,
     this.isMuted = false,
     this.hasSeenTutorial = false,
-  })  : questionsAnswered = questionsAnswered ?? <int, bool>{},
+  })  : viewedInfoIds = viewedInfoIds ?? <String>{},
+        questionsAnswered = questionsAnswered ?? <int, bool>{},
         stageResults = stageResults ?? <int, StageResult>{},
         cycleMistakeQuestionIds =
             cycleMistakeQuestionIds ?? <int, List<int>>{},
@@ -561,6 +568,14 @@ class GameProgress {
     }
   }
 
+  void markInfoViewed(String infoId, {int bonusXp = 60}) {
+    if (!viewedInfoIds.contains(infoId)) {
+      viewedInfoIds.add(infoId);
+      totalXP += bonusXp;
+    }
+    lastPlayed = DateTime.now();
+  }
+
   void markMastered(int questionId) {
     masteredQuestions.add(questionId);
     revisionQueue.remove(questionId);
@@ -569,8 +584,10 @@ class GameProgress {
   // Serialization
 
   Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
         'playerId': playerId,
         'playerName': playerName,
+        'viewedInfoIds': viewedInfoIds.toList(),
         'currentStage': currentStage,
         'questionsAnswered': questionsAnswered.map((k, v) => MapEntry(k.toString(), v)),
         'stageResults': stageResults.map((k, v) => MapEntry(k.toString(), v.toJson())),
@@ -605,29 +622,52 @@ class GameProgress {
       };
 
   factory GameProgress.fromJson(Map<String, dynamic> json) {
+    final loadedSchema = json['schemaVersion'] as int? ?? 1;
+    final bool isLegacyContentSchema = loadedSchema < currentSchemaVersion;
+
     final progress = GameProgress(
+      schemaVersion: currentSchemaVersion,
       playerId: json['playerId'] as String? ?? '',
       playerName: json['playerName'] as String? ?? 'Explorateur',
-      currentStage: json['currentStage'] as int? ?? 1,
-      pendingRevisionNumber: json['pendingRevisionNumber'] as int?,
-      totalScore: json['totalScore'] as int? ?? (json['arcadeHighScore'] as int? ?? 0),
-      totalXP: json['totalXP'] as int? ?? (json['totalXp'] as int? ?? 0),
-      unlockedWeapons: (json['unlockedWeapons'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
-      revisionQueue: (json['revisionQueue'] as List<dynamic>?)?.map((e) => (e as num).toInt()).toList(),
-      masteredQuestions: (json['masteredQuestions'] as List<dynamic>?)?.map((e) => (e as num).toInt()).toSet(),
+      currentStage: isLegacyContentSchema ? 1 : (json['currentStage'] as int? ?? 1),
+      viewedInfoIds: isLegacyContentSchema
+          ? <String>{}
+          : (json['viewedInfoIds'] as List<dynamic>?)?.map((e) => e.toString()).toSet(),
+      pendingRevisionNumber: isLegacyContentSchema ? null : json['pendingRevisionNumber'] as int?,
+      totalScore: isLegacyContentSchema
+          ? 0
+          : (json['totalScore'] as int? ?? (json['arcadeHighScore'] as int? ?? 0)),
+      totalXP: isLegacyContentSchema
+          ? 0
+          : (json['totalXP'] as int? ?? (json['totalXp'] as int? ?? 0)),
+      unlockedWeapons: isLegacyContentSchema
+          ? null
+          : (json['unlockedWeapons'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
+      revisionQueue: isLegacyContentSchema
+          ? null
+          : (json['revisionQueue'] as List<dynamic>?)?.map((e) => (e as num).toInt()).toList(),
+      masteredQuestions: isLegacyContentSchema
+          ? null
+          : (json['masteredQuestions'] as List<dynamic>?)?.map((e) => (e as num).toInt()).toSet(),
       unlockedBadges: (json['unlockedBadges'] as List<dynamic>?)?.map((e) => e.toString()).toSet(),
       lastPlayed: json['lastPlayed'] != null ? DateTime.tryParse(json['lastPlayed'] as String) : null,
-      maxCombo: json['maxCombo'] as int? ?? 0,
-      totalCrystals: json['totalCrystals'] as int? ?? 0,
-      equippedWeapon: json['equippedWeapon'] as String? ?? 'Laser Médical MK-I',
+      maxCombo: isLegacyContentSchema ? 0 : (json['maxCombo'] as int? ?? 0),
+      totalCrystals: isLegacyContentSchema ? 0 : (json['totalCrystals'] as int? ?? 0),
+      equippedWeapon: isLegacyContentSchema
+          ? 'Laser Médical MK-I'
+          : (json['equippedWeapon'] as String? ?? 'Laser Médical MK-I'),
       masterVolume: (json['masterVolume'] as num?)?.toDouble() ?? 1.0,
       musicVolume: (json['musicVolume'] as num?)?.toDouble() ?? 0.75,
       sfxVolume: (json['sfxVolume'] as num?)?.toDouble() ?? 0.85,
       musicEnabled: json['musicEnabled'] as bool? ?? true,
       sfxEnabled: json['sfxEnabled'] as bool? ?? true,
       isMuted: json['isMuted'] as bool? ?? false,
-      hasSeenTutorial: json['hasSeenTutorial'] as bool? ?? false,
+      hasSeenTutorial: isLegacyContentSchema ? false : (json['hasSeenTutorial'] as bool? ?? false),
     );
+
+    if (isLegacyContentSchema) {
+      return progress;
+    }
 
     if (json['cycleMistakeQuestionIds'] is Map) {
       (json['cycleMistakeQuestionIds'] as Map).forEach((k, v) {

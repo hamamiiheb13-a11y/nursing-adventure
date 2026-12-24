@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:nursing_adventure/arcade/checkpoint_question_dialog.dart';
+import 'package:nursing_adventure/arcade/pedagogical_info_overlay.dart';
 import 'package:nursing_adventure/models/game_progress.dart';
-import 'package:nursing_adventure/models/gastro_question.dart';
+import 'package:nursing_adventure/models/gastro_quest_content.dart';
 import 'package:nursing_adventure/models/gastro_world.dart';
 import 'package:nursing_adventure/screens/capsule_warriors_briefing_screen.dart';
 import 'package:nursing_adventure/screens/capsule_warriors_final_screen.dart';
@@ -32,12 +33,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
   }
 
-  group('Responsive Mobile Portrait & Landscape Screens (Zero Overflow & 27 PDF Questions)', () {
-    testWidgets('WorldSelectScreen renders cleanly in portrait & landscape with 27 count', (tester) async {
+  group('Responsive Mobile Portrait & Landscape Screens (Zero Overflow & Rebuilt MICI Content)', () {
+    testWidgets('WorldSelectScreen renders cleanly in portrait & landscape with 8 QCM & 9 Infos', (tester) async {
       final progress = GameProgress();
       await pumpAtSize(tester, const Size(360, 780), CapsuleWarriorsWorldSelectScreen(progress: progress));
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('27'), findsWidgets);
+      expect(find.textContaining('8 QCM'), findsWidgets);
+      expect(find.textContaining('9 INFOS'), findsWidgets);
       expect(find.textContaining('33'), findsNothing);
 
       await pumpAtSize(tester, const Size(740, 340), CapsuleWarriorsWorldSelectScreen(progress: progress));
@@ -65,9 +67,9 @@ void main() {
       expect(find.text('APERÇU DU PROCHAIN ENVIRONNEMENT'), findsOneWidget);
     });
 
-    testWidgets('CheckpointQuestionDialog fits all 4 options cleanly and validates right/wrong on short landscape', (tester) async {
-      final q5 = allGastroQuestions[4]; // 4 options (a..d)
-      expect(q5.options.length, 4);
+    testWidgets('CheckpointQuestionDialog fits 5 PDF options cleanly on short mobile landscape', (tester) async {
+      final q12 = findGastroQuestQuestionById(12)!; // 5 options (A..E)
+      expect(q12.options.length, 5);
 
       int? validatedIdx;
       bool? validatedCorrect;
@@ -77,7 +79,7 @@ void main() {
         const Size(740, 340),
         Scaffold(
           body: CheckpointQuestionDialog(
-            question: q5,
+            question: q12,
             checkpointIndex: 1,
             onAnswerValidated: (idx, isCorrect) {
               validatedIdx = idx;
@@ -88,7 +90,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('90s'), findsOneWidget);
-      for (final opt in q5.options) {
+      for (final opt in q12.options) {
         expect(find.textContaining(opt), findsOneWidget);
       }
 
@@ -98,7 +100,7 @@ void main() {
       expect(find.text('Valider ma réponse'), findsOneWidget);
 
       // Select the correct option, validate, inspect centered Comprendre la réponse window, then continue
-      await tester.tap(find.textContaining(q5.options[q5.correctOptionIndex]));
+      await tester.tap(find.textContaining(q12.options[q12.correctOptionIndex]));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Valider ma réponse'));
       await tester.pump(const Duration(milliseconds: 350));
@@ -107,23 +109,23 @@ void main() {
       expect(find.text('Bonne réponse'), findsOneWidget);
       expect(find.text('RÉPONSE EXACTE'), findsOneWidget);
       expect(find.text('EXPLICATION SCIENTIFIQUE'), findsOneWidget);
-      expect(find.textContaining(q5.explanation), findsOneWidget);
+      expect(find.textContaining(q12.explanation), findsOneWidget);
       expect(find.textContaining('POURQUOI LES AUTRES CHOIX NE CONVIENNENT PAS'), findsOneWidget);
       expect(find.text('Poursuivre la mission'), findsOneWidget);
 
       await tester.tap(find.text('Poursuivre la mission'));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(validatedIdx, q5.correctOptionIndex);
+      expect(validatedIdx, q12.correctOptionIndex);
       expect(validatedCorrect, true);
 
       // Verify wrong answer shows Réponse incorrecte + exact answer + continues cleanly (never blocks)
-      final wrongIdx = (q5.correctOptionIndex + 1) % q5.options.length;
+      final wrongIdx = (q12.correctOptionIndex + 1) % q12.options.length;
       await pumpAtSize(
         tester,
         const Size(740, 340),
         Scaffold(
           body: CheckpointQuestionDialog(
-            question: q5,
+            question: q12,
             checkpointIndex: 2,
             onAnswerValidated: (idx, isCorrect) {
               validatedIdx = idx;
@@ -132,7 +134,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.textContaining(q5.options[wrongIdx]));
+      await tester.tap(find.textContaining(q12.options[wrongIdx]));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Valider ma réponse'));
       await tester.pump(const Duration(milliseconds: 350));
@@ -178,8 +180,38 @@ void main() {
 
       await pumpAtSize(tester, const Size(360, 780), CapsuleWarriorsFinalScreen(progress: progress));
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('/ 27'), findsWidgets);
+      expect(find.textContaining('/ 8'), findsWidgets);
       expect(find.textContaining('33'), findsNothing);
+
+      final sampleInfo = gastroQuestInfoCards.first;
+      bool infoContinued = false;
+      await pumpAtSize(
+        tester,
+        const Size(740, 340),
+        Scaffold(
+          body: PedagogicalInfoOverlay(
+            info: sampleInfo,
+            encounterIndex: 1,
+            onContinue: () => infoContinued = true,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('SAVOIR MÉDICAL • À APPRENDRE'), findsOneWidget);
+      expect(find.text(sampleInfo.title), findsOneWidget);
+      await pumpAtSize(
+        tester,
+        const Size(360, 780),
+        Scaffold(
+          body: PedagogicalInfoOverlay(
+            info: sampleInfo,
+            encounterIndex: 1,
+            onContinue: () => infoContinued = true,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(infoContinued, false);
 
       await pumpAtSize(tester, const Size(360, 780), CapsuleWarriorsSettingsScreen(progress: progress));
       expect(tester.takeException(), isNull);
@@ -222,7 +254,8 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('Helicobacter Rex'), findsOneWidget);
+      expect(find.textContaining('Helicobacter'), findsNothing);
+      expect(find.textContaining('Secteur stabilisé'), findsOneWidget);
       expect(find.textContaining('ERREURS'), findsOneWidget);
       expect(find.textContaining('COMPÉTENCES CLINIQUES ACQUISES'), findsOneWidget);
 

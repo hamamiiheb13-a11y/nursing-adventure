@@ -70,6 +70,10 @@ class AudioPlatformService implements AudioServiceInterface {
   @override
   void playExplanationOpen() {}
   @override
+  void playInfoOpen() {}
+  @override
+  void playSwimRipple() {}
+  @override
   void startBgm([int stageId = 1]) {}
   @override
   void startRevisionBgm() {}

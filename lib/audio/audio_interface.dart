@@ -33,6 +33,8 @@ abstract class AudioServiceInterface {
   void playGameStart();
   void playStageSelect();
   void playExplanationOpen();
+  void playInfoOpen();
+  void playSwimRipple();
   void startBgm([int stageId = 1]);
   void startRevisionBgm();
   void startBossBgm();

@@ -220,7 +220,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                     ),
                     const SizedBox(height: 6),
 
-                    // Defeated Boss Pill
+                    // Stabilized Zone Pill
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                       decoration: BoxDecoration(
@@ -235,7 +235,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'Boss vaincu : ${world.bossName}',
+                              'Secteur stabilisé : ${world.organZone}',
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
                                 color: CapsuleColors.mintGreen,
@@ -468,7 +468,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Prochain secteur (Stage $nextStageId) : ${nextWorld.organZone} — ${nextWorld.name} (Boss : ${nextWorld.bossName})',
+                              'Prochain secteur (Stage $nextStageId) : ${nextWorld.organZone} — ${nextWorld.name}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.inter(

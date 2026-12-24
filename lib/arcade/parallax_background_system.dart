@@ -23,81 +23,81 @@ class StageBackgroundTheme {
     required this.particleGlow,
   });
 
-  /// Factory by stage ID (1-7) — bright, colorful, clean contrast (zero black voids!)
+  /// Luminous aquatic gastric palette evolving harmoniously across Stages 1–7
   factory StageBackgroundTheme.forStage(int stageId) {
     switch (stageId) {
-      case 1: // Stage 1: Œsophage & Cardia — Luminous Ocean-Rose & Pearl Teal
+      case 1: // Stage 1: Cardia Gastrique — Rose muqueuse nacré & fluide lagon clair
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF163D5E),
-          midLumenBg: Color(0xFF225A7D),
-          vesselColor: Color(0xFFE15B72),
+          topSkyBg: Color(0xFF1A4B70),
+          midLumenBg: Color(0xFF286C91),
+          vesselColor: Color(0xFFE56B83),
           cellColor: Color(0xFFFB7185),
-          wallColor: Color(0xFF287494),
+          wallColor: Color(0xFF2A7FA1),
           villiColor: Color(0xFFFDA4AF),
           bubbleColor: Color(0xFFBAE6FD),
           particleGlow: Color(0xFFFDE68A),
         );
-      case 2: // Stage 2: Estomac & Muqueuse — Ocean Teal & Warm Apricot Gold
+      case 2: // Stage 2: Fundus Aquatique — Turquoise marin & reflets abricot gastriques
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF154363),
-          midLumenBg: Color(0xFF1E5D85),
-          vesselColor: Color(0xFF0E7490),
+          topSkyBg: Color(0xFF174E6E),
+          midLumenBg: Color(0xFF216D8F),
+          vesselColor: Color(0xFF0E88A4),
           cellColor: Color(0xFF38BDF8),
-          wallColor: Color(0xFF0E7490),
-          villiColor: Color(0xFFFB923C),
-          bubbleColor: Color(0xFFFDBA74),
+          wallColor: Color(0xFF0F829E),
+          villiColor: Color(0xFFFDBA74),
+          bubbleColor: Color(0xFFFED7AA),
           particleGlow: Color(0xFF7DD3FC),
         );
-      case 3: // Stage 3: Intestin Grêle — Turquoise & Mint Emerald Therapy
+      case 3: // Stage 3: Corps Gastrique — Eau cristalline menthe & corail doux
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF0E454C),
-          midLumenBg: Color(0xFF15676E),
-          vesselColor: Color(0xFF0F766E),
+          topSkyBg: Color(0xFF115259),
+          midLumenBg: Color(0xFF1A777F),
+          vesselColor: Color(0xFF0F857D),
           cellColor: Color(0xFF2DD4BF),
           wallColor: Color(0xFF14B8A6),
-          villiColor: Color(0xFF6EE7B7),
+          villiColor: Color(0xFF99F6E4),
           bubbleColor: Color(0xFFA7F3D0),
           particleGlow: Color(0xFF5EEAD4),
         );
-      case 4: // Stage 4: Iléon Terminal — Azure Sky & Probiotic Green
+      case 4: // Stage 4: Antre Pylorique — Azur lumineux & lagon émeraude
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF113C6B),
-          midLumenBg: Color(0xFF1D5B99),
-          vesselColor: Color(0xFF0369A1),
+          topSkyBg: Color(0xFF13487A),
+          midLumenBg: Color(0xFF2067A8),
+          vesselColor: Color(0xFF0284C7),
           cellColor: Color(0xFF38BDF8),
           wallColor: Color(0xFF0EA5E9),
-          villiColor: Color(0xFF34D399),
+          villiColor: Color(0xFF6EE7B7),
           bubbleColor: Color(0xFF7DD3FC),
-          particleGlow: Color(0xFFA78BFA),
+          particleGlow: Color(0xFFA7F3D0),
         );
-      case 5: // Stage 5: Côlon Transverse — Soft Violet & Coral Rose
+      case 5: // Stage 5: Flux Duodénal — Lavande aquatique & rose digestif
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF2D2666),
-          midLumenBg: Color(0xFF433794),
-          vesselColor: Color(0xFF6D28D9),
+          topSkyBg: Color(0xFF2B3573),
+          midLumenBg: Color(0xFF4249A3),
+          vesselColor: Color(0xFF6D3FE0),
           cellColor: Color(0xFFA78BFA),
-          wallColor: Color(0xFF8B5CF6),
+          wallColor: Color(0xFF7C5CF6),
           villiColor: Color(0xFFFB7185),
           bubbleColor: Color(0xFFFBCFE8),
           particleGlow: Color(0xFFC4B5FD),
         );
-      case 6: // Stage 6: Rectum & Urgences — Cobalt Clinical Blue & Sunny Gold
+      case 6: // Stage 6: Bassin Colique — Bleu cobalt marin & or doux
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF103463),
-          midLumenBg: Color(0xFF1B5294),
-          vesselColor: Color(0xFF1D4ED8),
+          topSkyBg: Color(0xFF144278),
+          midLumenBg: Color(0xFF1F60A6),
+          vesselColor: Color(0xFF2563EB),
           cellColor: Color(0xFF60A5FA),
-          wallColor: Color(0xFF2563EB),
-          villiColor: Color(0xFFFBBF24),
+          wallColor: Color(0xFF3B82F6),
+          villiColor: Color(0xFFFCD34D),
           bubbleColor: Color(0xFF93C5FD),
           particleGlow: Color(0xFFFDE047),
         );
-      case 7: // Stage 7: Sanctuaire Immunitaire — Golden Dawn & Radiant Cyan
+      case 7: // Stage 7: Sanctuaire Digestif — Turquoise radieux & lumière ambrée
       default:
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF0F4057),
-          midLumenBg: Color(0xFF17637C),
-          vesselColor: Color(0xFF0E7490),
+          topSkyBg: Color(0xFF124D66),
+          midLumenBg: Color(0xFF1C708C),
+          vesselColor: Color(0xFF0E88A4),
           cellColor: Color(0xFF22D3EE),
           wallColor: Color(0xFF06B6D4),
           villiColor: Color(0xFFFBBF24),
@@ -152,11 +152,19 @@ class ParallaxBackgroundSystem {
         : StageBackgroundTheme.forStage(stageId);
   }
 
+  final Paint _fluidWavePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 2.0;
+
   void render(Canvas canvas, Size size, double scrollX, double time, {double bossMix = 0.0}) {
-    // 0. Luminous Lumen Gradient (shifts warmly in Boss Arena)
+    // 0. Luminous Stomach Aquatic Lumen Gradient
     _renderLumenGradient(canvas, size, bossMix);
 
-    // Layer 1 (speed x 0.2): Soft Translucent Blood Vessels & Distant Cells
+    // 0B. Soft Shimmering Gastric Water Caustic Light Ribbons
+    _renderGastricWaterCaustics(canvas, size, scrollX * 0.14, time);
+
+    // Layer 1 (speed x 0.2): Soft Translucent Vessels & Gastric Cells
     _renderLayer1DeepVesselsAndCells(canvas, size, scrollX * 0.2, time);
 
     // Optional celestial academic light shafts in the Special Revision Stage
@@ -164,11 +172,58 @@ class ParallaxBackgroundSystem {
       _renderRevisionSanctuaryRays(canvas, size, scrollX * 0.35, time);
     }
 
-    // Layer 2 (speed x 0.5): Mucosal Tissue Silhouette Ridges
+    // Layer 2 (speed x 0.5): Smooth Organic Mucosal Rugae Silhouette Ridges
     _renderLayer2MucosalFolds(canvas, size, scrollX * 0.5, time);
 
-    // Layer 3 (speed x 0.9): Light Buoyant Bio-Bubbles (clean, sparse, non-cluttered)
+    // Layer 2B (speed x 0.65): Gentle Moving Gastric Liquid Wave Currents
+    _renderFluidCurrents(canvas, size, scrollX * 0.65, time);
+
+    // Layer 3 (speed x 0.9): Clean Sparse Buoyant Gastric Fluid Bubbles
     _renderLayer3BuoyantBubbles(canvas, size, scrollX * 0.9, time);
+  }
+
+  void _renderGastricWaterCaustics(Canvas canvas, Size size, double offset, double time) {
+    const step = 320.0;
+    final startIdx = (offset / step).floor() - 1;
+    final endIdx = ((offset + size.width) / step).ceil() + 1;
+
+    for (int i = startIdx; i <= endIdx; i++) {
+      final bx = (i * step) - offset + math.sin(time * 0.55 + i) * 26.0;
+      final rayRect = Rect.fromLTWH(bx - 52, 0, 104, size.height * 0.88);
+      final rayPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            theme.particleGlow.withValues(alpha: 0.11),
+            theme.villiColor.withValues(alpha: 0.05),
+            Colors.transparent,
+          ],
+        ).createShader(rayRect);
+      canvas.drawRect(rayRect, rayPaint);
+    }
+  }
+
+  void _renderFluidCurrents(Canvas canvas, Size size, double offset, double time) {
+    const streamCount = 3;
+    for (int s = 0; s < streamCount; s++) {
+      final yBase = size.height * (0.28 + s * 0.22);
+      _fluidWavePaint.color = theme.bubbleColor.withValues(alpha: 0.14);
+      final wavePath = Path();
+      bool started = false;
+      for (double sx = -20; sx <= size.width + 20; sx += 26) {
+        final worldS = sx + offset;
+        final wy = yBase +
+            math.sin(worldS * 0.008 - time * (1.2 + s * 0.22) + s * 1.9) * 14.0;
+        if (!started) {
+          wavePath.moveTo(sx, wy);
+          started = true;
+        } else {
+          wavePath.lineTo(sx, wy);
+        }
+      }
+      canvas.drawPath(wavePath, _fluidWavePaint);
+    }
   }
 
   void _renderRevisionSanctuaryRays(Canvas canvas, Size size, double offset, double time) {

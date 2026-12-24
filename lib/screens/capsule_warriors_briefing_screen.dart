@@ -7,6 +7,7 @@ import '../arcade/gastro_arcade_screen.dart';
 import '../arcade/weapon_system.dart';
 import '../audio/audio_service.dart';
 import '../models/game_progress.dart';
+import '../models/gastro_quest_content.dart';
 import '../models/gastro_world.dart';
 import '../services/storage_service.dart';
 import '../theme/capsule_theme.dart';
@@ -101,12 +102,25 @@ class _CapsuleWarriorsBriefingScreenState
         });
   }
 
-  int get _checkpointCount {
+  int get _qcmCount {
     final sectorId = ((_effectiveStageId - 1) % 7) + 1;
-    if (sectorId == 7) {
-      return 3;
+    return getGastroQuestQuestionsForStage(sectorId).length;
+  }
+
+  int get _infoCount {
+    final sectorId = ((_effectiveStageId - 1) % 7) + 1;
+    return getGastroQuestInfosForStage(sectorId).length;
+  }
+
+  String get _checkpointLabel {
+    final parts = <String>[];
+    if (_qcmCount > 0) {
+      parts.add('$_qcmCount QCM');
     }
-    return _world.questionIds.length;
+    if (_infoCount > 0) {
+      parts.add('$_infoCount ${_infoCount > 1 ? 'Infos' : 'Info'}');
+    }
+    return parts.isEmpty ? 'Exploration' : parts.join(' • ');
   }
 
   @override
@@ -174,9 +188,9 @@ class _CapsuleWarriorsBriefingScreenState
                                           crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
                                             _buildEnvironmentBanner(
-                                              height: isShortLandscape ? 132 : 178,
+                                              height: isShortLandscape ? 102 : 178,
                                             ),
-                                            SizedBox(height: isShortLandscape ? 8 : 10),
+                                            SizedBox(height: isShortLandscape ? 6 : 10),
                                             _buildOverviewAndGoalCard(
                                               isShortLandscape: isShortLandscape,
                                             ),
@@ -427,7 +441,7 @@ class _CapsuleWarriorsBriefingScreenState
                 ),
               ),
             ),
-            // Boss en bas à gauche
+            // Zone d'exploration en bas à gauche
             Positioned(
               left: 10,
               bottom: 9,
@@ -444,7 +458,7 @@ class _CapsuleWarriorsBriefingScreenState
                     Icon(_world.icon, color: _world.primaryColor, size: 13),
                     const SizedBox(width: 5),
                     Text(
-                      'Boss : ${_world.bossName}',
+                      'Stage $_effectiveStageId / 7 • Exploration Gastrique',
                       style: GoogleFonts.plusJakartaSans(
                         color: CapsuleColors.textWhite,
                         fontSize: 10.5,
@@ -493,7 +507,7 @@ class _CapsuleWarriorsBriefingScreenState
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    'Objectif : Valider $_checkpointCount checkpoints et vaincre ${_world.bossName}.',
+                    'Objectif : Explorer la zone gastrique et valider $_checkpointLabel.',
                     style: GoogleFonts.inter(
                       color: CapsuleColors.mintGreen,
                       fontSize: 11.2,
@@ -513,8 +527,8 @@ class _CapsuleWarriorsBriefingScreenState
     final checkpointsChip = _buildInfoChip(
       icon: Icons.quiz_rounded,
       color: CapsuleColors.cyanGlow,
-      label: 'CHECKPOINTS',
-      value: '$_checkpointCount Questions MICI',
+      label: 'CONTENU CLINIQUE',
+      value: _checkpointLabel,
     );
     final rewardChip = _buildInfoChip(
       icon: Icons.card_giftcard_rounded,
@@ -733,7 +747,7 @@ class _CapsuleWarriorsBriefingScreenState
                   ),
                 ),
                 Text(
-                  'À découvrir : ${nextWorld.bossName} • ${nextWorld.unlockedWeaponName}',
+                  'À découvrir : ${nextWorld.subtitle} • ${nextWorld.unlockedWeaponName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
