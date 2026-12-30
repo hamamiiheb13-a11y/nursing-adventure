@@ -9,11 +9,13 @@ import '../audio/audio_service.dart';
 import '../models/gastro_quest_content.dart';
 import '../theme/capsule_theme.dart';
 
-/// Écran éducatif plein cadre dédié aux Informations Pédagogiques intégrées au jeu.
-/// - Affiche 100 % du contenu sans défilement forcé ni texte coupé.
-/// - Lance un compte à rebours discret de exactement 15 secondes APRÈS la fin de l'animation d'entrée.
-/// - Met le compte à rebours en pause si le jeu est en pause ou si l'onglet devient inactif.
-/// - Permet au joueur de continuer manuellement plus tôt (aucun raccourci Espace).
+/// Panneau éducatif central plein confort dédié aux Informations Pédagogiques.
+/// - Design lumineux médical (cartes givrées claires, encre marine haute lisibilité).
+/// - Aucun texte coupé : polices confortables, hauteur adaptative, scroll interne discret uniquement si nécessaire.
+/// - Compte à rebours OBLIGATOIRE de exactement 15 secondes APRÈS la fin de l'animation d'entrée.
+/// - Le bouton « Continuer l'exploration » est strictement DÉSACTIVÉ pendant les 15 secondes.
+/// - Fermeture automatique fluide et reprise du jeu à 0s.
+/// - Met automatiquement le compte à rebours en pause si le jeu est en pause ou si l'onglet devient inactif.
 class PedagogicalInfoOverlay extends StatefulWidget {
   final GastroInfoCard info;
   final int encounterIndex;
@@ -40,15 +42,17 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   late final AnimationController _diagramController;
   late final Animation<double> _scaleAnim;
   late final Animation<double> _fadeAnim;
+  final ScrollController _scrollController = ScrollController();
   final AudioService _audio = AudioService();
-  Timer? _dismissGuardTimer;
+
   Timer? _autoDismissTimer;
-  bool _canDismiss = false;
   bool _exiting = false;
   bool _countdownStarted = false;
   bool _isLifecycleResumed = true;
   bool _userPausedCountdown = false;
   int _remainingMs = _autoDismissTotalMs;
+
+  bool get _isLocked => _remainingMs > 0;
 
   bool get _isCountdownPaused =>
       !_isLifecycleResumed || widget.isPaused || _userPausedCountdown;
@@ -59,7 +63,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     WidgetsBinding.instance.addObserver(this);
     _enterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 580),
       reverseDuration: const Duration(milliseconds: 280),
     );
     _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
@@ -79,13 +83,6 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 3600),
     )..repeat();
-
-    // Empêche toute fermeture accidentelle causée par une touche ou un tap résiduel
-    _dismissGuardTimer = Timer(const Duration(milliseconds: 320), () {
-      if (mounted) {
-        _canDismiss = true;
-      }
-    });
   }
 
   void _onEnterStatusChanged(AnimationStatus status) {
@@ -109,7 +106,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
       if (next == 0) {
         timer.cancel();
         setState(() => _remainingMs = 0);
-        _handleContinue(autoDismiss: true);
+        _autoCloseAndResume();
       } else {
         setState(() => _remainingMs = next);
       }
@@ -130,18 +127,14 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.info.id != widget.info.id) {
       _autoDismissTimer?.cancel();
-      _dismissGuardTimer?.cancel();
       _countdownStarted = false;
       _userPausedCountdown = false;
-      _canDismiss = false;
       _exiting = false;
       _remainingMs = _autoDismissTotalMs;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       _enterController.forward(from: 0.0);
-      _dismissGuardTimer = Timer(const Duration(milliseconds: 320), () {
-        if (mounted) {
-          _canDismiss = true;
-        }
-      });
     }
   }
 
@@ -149,20 +142,18 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoDismissTimer?.cancel();
-    _dismissGuardTimer?.cancel();
     _enterController.removeStatusListener(_onEnterStatusChanged);
     _enterController.dispose();
     _diagramController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleContinue({bool autoDismiss = false}) async {
-    if (_exiting || (!autoDismiss && !_canDismiss)) return;
+  Future<void> _autoCloseAndResume() async {
+    if (_exiting || _remainingMs > 0) return;
     _exiting = true;
     _autoDismissTimer?.cancel();
-    if (!autoDismiss) {
-      _audio.playClick();
-    }
+    _audio.playExplanationOpen();
     await _enterController.reverse();
     if (mounted) {
       widget.onContinue();
@@ -170,7 +161,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   }
 
   Widget _staggerCard(int index, Widget child) {
-    final start = (0.14 + index * 0.11).clamp(0.0, 0.62);
+    final start = (0.12 + index * 0.10).clamp(0.0, 0.58);
     final end = (start + 0.36).clamp(0.0, 1.0);
     final anim = CurvedAnimation(
       parent: _enterController,
@@ -180,7 +171,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
       opacity: anim,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0.0, 0.06),
+          begin: const Offset(0.0, 0.05),
           end: Offset.zero,
         ).animate(anim),
         child: child,
@@ -192,98 +183,83 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final bool isLandscape =
-        media.size.width > media.size.height && media.size.width > 540;
-    final bool isCompactH = media.size.height < 430;
-    final bool isVeryCompactH = media.size.height < 365;
-    final bool isWide = media.size.width >= 900;
+        media.size.width > media.size.height && media.size.width > 600;
+    final bool isCompactH = media.size.height < 460;
+    final bool isNarrow = media.size.width < 520;
 
-    return CallbackShortcuts(
-      // Espace volontairement non lié afin d'éviter la fermeture quand le joueur tirait
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _handleContinue,
-      },
+    return PopScope(
+      // Empêche toute fermeture anticipée via bouton retour tant que les 15s ne sont pas écoulées
+      canPop: !_isLocked,
       child: Focus(
         autofocus: true,
         child: FadeTransition(
           opacity: _fadeAnim,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
+            filter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
             child: Container(
-              color: const Color(0xFF0E456B).withValues(alpha: 0.56),
+              color: const Color(0xFF0A4D75).withValues(alpha: 0.44),
               child: SafeArea(
                 child: Center(
                   child: ScaleTransition(
                     scale: _scaleAnim,
                     child: Container(
                       width: isLandscape
-                          ? math.min(
-                              media.size.width * (isVeryCompactH ? 0.98 : 0.96),
-                              1240,
-                            )
-                          : math.min(media.size.width * 0.96, 620),
-                      height: isLandscape
-                          ? math.min(
-                              media.size.height * (isVeryCompactH ? 0.97 : 0.94),
-                              730,
-                            )
-                          : null,
+                          ? math.min(media.size.width * 0.96, 1180)
+                          : math.min(media.size.width * 0.96, 660),
                       constraints: BoxConstraints(
-                        maxHeight: media.size.height * (isVeryCompactH ? 0.98 : 0.96),
+                        maxHeight: media.size.height * (isCompactH ? 0.96 : 0.92),
                       ),
                       margin: EdgeInsets.symmetric(
                         horizontal: isCompactH ? 8 : 16,
-                        vertical: isCompactH ? 5 : 12,
+                        vertical: isCompactH ? 6 : 12,
                       ),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            CapsuleColors.eduInfoTop,
-                            CapsuleColors.eduInfoMid,
-                            CapsuleColors.eduInfoBot,
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(isCompactH ? 20 : 26),
+                        color: CapsuleColors.frostSurface,
+                        borderRadius: BorderRadius.circular(isCompactH ? 22 : 28),
                         border: Border.all(
-                          color: const Color(0xFF5EEAD4),
-                          width: 2.0,
+                          color: const Color(0xFF2DD4BF),
+                          width: 2.4,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF2DD4BF).withValues(alpha: 0.22),
-                            blurRadius: 24,
+                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.24),
+                            blurRadius: 30,
                             spreadRadius: 1,
                           ),
                           BoxShadow(
-                            color: const Color(0xFF09364F).withValues(alpha: 0.36),
-                            blurRadius: 26,
-                            offset: const Offset(0, 10),
+                            color: const Color(0xFF06304F).withValues(alpha: 0.28),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
                           ),
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(isCompactH ? 18 : 24),
+                        borderRadius: BorderRadius.circular(isCompactH ? 20 : 25.5),
                         child: Column(
-                          mainAxisSize: isLandscape ? MainAxisSize.max : MainAxisSize.min,
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildHeader(isCompactH, isVeryCompactH),
-                            if (isLandscape)
-                              Expanded(
-                                child: _buildLandscapeBody(
-                                  isCompactH: isCompactH,
-                                  isVeryCompactH: isVeryCompactH,
-                                  isWide: isWide,
-                                ),
-                              )
-                            else
-                              Flexible(
-                                child: _buildPortraitBody(
-                                  isCompactH: isCompactH,
+                            _buildHeader(isCompactH, isNarrow),
+                            Flexible(
+                              child: Scrollbar(
+                                controller: _scrollController,
+                                thumbVisibility: isCompactH,
+                                child: SingleChildScrollView(
+                                  controller: _scrollController,
+                                  physics: const BouncingScrollPhysics(),
+                                  padding: EdgeInsets.fromLTRB(
+                                    isCompactH ? 14 : 22,
+                                    isCompactH ? 12 : 18,
+                                    isCompactH ? 14 : 22,
+                                    isCompactH ? 10 : 16,
+                                  ),
+                                  child: isLandscape
+                                      ? _buildLandscapeContent(isCompactH)
+                                      : _buildPortraitContent(isNarrow),
                                 ),
                               ),
-                            _buildFooter(isCompactH, isVeryCompactH),
+                            ),
+                            _buildFooter(isCompactH, isNarrow),
                           ],
                         ),
                       ),
@@ -298,41 +274,42 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     );
   }
 
-  Widget _buildHeader(bool isCompactH, bool isVeryCompactH) {
-    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
+  Widget _buildHeader(bool isCompactH, bool isNarrow) {
+    final double ratio = (_remainingMs / _autoDismissTotalMs).clamp(0.0, 1.0);
+    final int secondsLeft = (_remainingMs / 1000).ceil().clamp(0, 15);
+    final bool urgent = _countdownStarted && secondsLeft <= 4 && !_isCountdownPaused;
+
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isCompactH || isTightPortrait ? 12 : 22,
-        vertical: isVeryCompactH || isTightPortrait ? 6 : (isCompactH ? 9 : 13),
+        horizontal: isCompactH || isNarrow ? 13 : 22,
+        vertical: isCompactH ? 8 : 13,
       ),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0C5A64), Color(0xFF137680)],
-        ),
-        border: Border(
-          bottom: BorderSide(
-            color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
-          ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0E7490), Color(0xFF0D9488)],
         ),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            padding: EdgeInsets.all(isVeryCompactH ? 6 : 9),
+            padding: EdgeInsets.all(isCompactH ? 7 : 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFFBBF24).withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(12),
+              color: Colors.white.withValues(alpha: 0.20),
+              borderRadius: BorderRadius.circular(13),
               border: Border.all(
-                color: const Color(0xFFFDE047).withValues(alpha: 0.75),
+                color: Colors.white.withValues(alpha: 0.45),
               ),
             ),
             child: Icon(
               Icons.menu_book_rounded,
               color: const Color(0xFFFEF08A),
-              size: isVeryCompactH ? 16 : 21,
+              size: isCompactH ? 18 : 23,
             ),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,387 +317,193 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
               children: [
                 Wrap(
                   spacing: 7,
-                  runSpacing: 3,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'SAVOIR MÉDICAL • À APPRENDRE',
                       style: GoogleFonts.plusJakartaSans(
-                        color: const Color(0xFF99F6E4),
-                        fontSize: isVeryCompactH ? 9.5 : 10.8,
+                        color: const Color(0xFFCCFBF1),
+                        fontSize: isCompactH ? 10.0 : 11.2,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.7,
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFBBF24).withValues(alpha: 0.22),
+                        color: const Color(0xFFFEF08A),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: const Color(0xFFFDE047).withValues(alpha: 0.7),
-                        ),
                       ),
                       child: Text(
                         widget.info.badgeLabel,
                         style: GoogleFonts.orbitron(
-                          color: const Color(0xFFFEF08A),
-                          fontSize: isVeryCompactH ? 8.8 : 9.6,
-                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF0C3154),
+                          fontSize: isCompactH ? 9.0 : 9.8,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
-                    if (!isVeryCompactH && !isTightPortrait)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          widget.info.categoryLabel,
-                          style: GoogleFonts.plusJakartaSans(
-                            color: Colors.white,
-                            fontSize: 9.2,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   widget.info.title,
-                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
-                    fontSize: isVeryCompactH || isTightPortrait ? 13.8 : (isCompactH ? 16.0 : 20.0),
+                    fontSize: isCompactH ? 15.5 : (isNarrow ? 16.5 : 21.0),
                     fontWeight: FontWeight.w900,
-                    height: 1.15,
+                    height: 1.18,
                   ),
                 ),
               ],
             ),
           ),
-          if (MediaQuery.of(context).size.width >= 520) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isCompactH ? 8 : 11,
-                vertical: isVeryCompactH ? 4 : 6,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF99F6E4).withValues(alpha: 0.6),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.pause_circle_rounded,
-                    color: Color(0xFF99F6E4),
-                    size: 14,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isCompactH ? 'PAUSE' : 'JEU EN PAUSE',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white,
-                      fontSize: isVeryCompactH ? 9.0 : 10.2,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
+          const SizedBox(width: 10),
+          // Anneau animé de compte à rebours (clic = pause/reprise de la lecture uniquement)
+          Tooltip(
+            message: _isCountdownPaused
+                ? 'Reprendre le compte à rebours'
+                : 'Mettre la lecture en pause',
+            child: InkWell(
+              key: const ValueKey('info_countdown_pill'),
+              borderRadius: BorderRadius.circular(30),
+              onTap: () {
+                _audio.playClick();
+                setState(() => _userPausedCountdown = !_userPausedCountdown);
+              },
+              child: _CountdownRingBadge(
+                progress: ratio,
+                secondsLeft: _countdownStarted ? secondsLeft : 15,
+                isPaused: _isCountdownPaused,
+                isUrgent: urgent,
+                size: isCompactH ? 42 : 48,
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildLandscapeBody({
+  Widget _buildLandscapeContent(bool isCompactH) {
+    final points = widget.info.structuredPoints;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Colonne gauche : Illustration animée + Résumé introductif
+        Expanded(
+          flex: 34,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _staggerCard(0, _buildSchemaPanel(isCompactH: isCompactH)),
+              SizedBox(height: isCompactH ? 10 : 14),
+              _staggerCard(1, _buildLeadSummaryCard(isCompactH)),
+            ],
+          ),
+        ),
+        SizedBox(width: isCompactH ? 14 : 20),
+        // Colonne droite : Points clés numérotés + À retenir
+        Expanded(
+          flex: 66,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...List.generate(points.length, (idx) {
+                return Padding(
+                  padding: EdgeInsets.only(bottom: isCompactH ? 8 : 11),
+                  child: _staggerCard(
+                    idx + 2,
+                    _buildPointCard(points[idx], index: idx, isCompactH: isCompactH),
+                  ),
+                );
+              }),
+              const SizedBox(height: 2),
+              _staggerCard(points.length + 2, _buildTakeawayCard(isCompactH)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPortraitContent(bool isNarrow) {
+    final points = widget.info.structuredPoints;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _staggerCard(0, _buildSchemaPanel(isCompactH: true, horizontalBanner: true)),
+        const SizedBox(height: 11),
+        _staggerCard(1, _buildLeadSummaryCard(isNarrow)),
+        const SizedBox(height: 11),
+        ...List.generate(points.length, (idx) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: _staggerCard(
+              idx + 2,
+              _buildPointCard(points[idx], index: idx, isCompactH: isNarrow),
+            ),
+          );
+        }),
+        const SizedBox(height: 2),
+        _staggerCard(points.length + 2, _buildTakeawayCard(isNarrow)),
+      ],
+    );
+  }
+
+  Widget _buildSchemaPanel({
     required bool isCompactH,
-    required bool isVeryCompactH,
-    required bool isWide,
-  }) {
-    final padH = isCompactH ? 12.0 : 20.0;
-    final padV = isVeryCompactH ? 7.0 : (isCompactH ? 10.0 : 16.0);
-    final points = widget.info.structuredPoints;
-    final useTwoColPoints = isWide && points.length >= 3;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padH, padV, padH, isVeryCompactH ? 4 : 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Colonne Gauche : Schéma médical animé + introduction contextuelle
-          Expanded(
-            flex: isVeryCompactH ? 25 : (isWide ? 31 : 30),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _staggerCard(0, _buildSchemaPanel(isCompactH, isVeryCompactH)),
-                ),
-                if (!isVeryCompactH) ...[
-                  SizedBox(height: isCompactH ? 7 : 12),
-                  _staggerCard(
-                    1,
-                    _buildLeadSummaryCard(isCompactH, isVeryCompactH),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          SizedBox(width: isCompactH ? 10 : 18),
-
-          // Colonne Droite : Toutes les cartes d'information + À retenir (100 % visibles sans scroll)
-          Expanded(
-            flex: isVeryCompactH ? 75 : (isWide ? 69 : 70),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isVeryCompactH) ...[
-                  _staggerCard(1, _buildLeadSummaryCard(isCompactH, isVeryCompactH)),
-                  const SizedBox(height: 5),
-                ],
-                Expanded(
-                  child: useTwoColPoints
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: _staggerCard(
-                                      2,
-                                      _buildPointCard(
-                                        points[0],
-                                        index: 0,
-                                        isCompactH: isCompactH,
-                                        isVeryCompactH: isVeryCompactH,
-                                        fillHeight: true,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _staggerCard(
-                                      3,
-                                      _buildPointCard(
-                                        points[1],
-                                        index: 1,
-                                        isCompactH: isCompactH,
-                                        isVeryCompactH: isVeryCompactH,
-                                        fillHeight: true,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ...List.generate(points.length - 2, (offset) {
-                              final idx = offset + 2;
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _staggerCard(
-                                  idx + 2,
-                                  _buildPointCard(
-                                    points[idx],
-                                    index: idx,
-                                    isCompactH: isCompactH,
-                                    isVeryCompactH: isVeryCompactH,
-                                  ),
-                                ),
-                              );
-                            }),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(points.length, (idx) {
-                            return Flexible(
-                              fit: FlexFit.loose,
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: idx < points.length - 1
-                                      ? (isVeryCompactH ? 4.5 : (isCompactH ? 6.5 : 10.0))
-                                      : 0,
-                                ),
-                                child: _staggerCard(
-                                  idx + 2,
-                                  _buildPointCard(
-                                    points[idx],
-                                    index: idx,
-                                    isCompactH: isCompactH,
-                                    isVeryCompactH: isVeryCompactH,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                ),
-                SizedBox(height: isVeryCompactH ? 5 : (isCompactH ? 7 : 12)),
-                _staggerCard(
-                  points.length + 2,
-                  _buildTakeawayCard(isCompactH, isVeryCompactH),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPortraitBody({required bool isCompactH}) {
-    final points = widget.info.structuredPoints;
-    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        isTightPortrait ? 11 : 14,
-        isTightPortrait ? 7 : 12,
-        isTightPortrait ? 11 : 14,
-        isTightPortrait ? 5 : 8,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (isTightPortrait)
-            _staggerCard(
-              0,
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                decoration: BoxDecoration(
-                  color: CapsuleColors.eduInfoCard,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 60,
-                      height: 54,
-                      child: AnimatedBuilder(
-                        animation: _diagramController,
-                        builder: (context, _) {
-                          return CustomPaint(
-                            painter: _AnimatedInfoDiagramPainter(
-                              diagramType: widget.info.diagramType,
-                              t: _diagramController.value,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        widget.info.leadSummary,
-                        style: GoogleFonts.inter(
-                          color: const Color(0xFFECFEFF),
-                          fontSize: 10.6,
-                          fontWeight: FontWeight.w600,
-                          height: 1.20,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else ...[
-            _staggerCard(
-              0,
-              SizedBox(
-                height: 82,
-                child: _buildSchemaPanel(true, false, horizontalBanner: true),
-              ),
-            ),
-            const SizedBox(height: 9),
-            _staggerCard(1, _buildLeadSummaryCard(false, false)),
-          ],
-          SizedBox(height: isTightPortrait ? 5 : 9),
-          ...List.generate(points.length, (idx) {
-            return Padding(
-              padding: EdgeInsets.only(bottom: isTightPortrait ? 4.5 : 7),
-              child: _staggerCard(
-                idx + 2,
-                _buildPointCard(
-                  points[idx],
-                  index: idx,
-                  isCompactH: isTightPortrait,
-                  isVeryCompactH: isTightPortrait,
-                ),
-              ),
-            );
-          }),
-          const SizedBox(height: 2),
-          _staggerCard(
-            points.length + 2,
-            _buildTakeawayCard(isTightPortrait, isTightPortrait),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSchemaPanel(
-    bool isCompactH,
-    bool isVeryCompactH, {
     bool horizontalBanner = false,
   }) {
     return Container(
-      padding: EdgeInsets.all(isVeryCompactH ? 7 : 12),
+      padding: EdgeInsets.all(isCompactH ? 11 : 15),
       decoration: BoxDecoration(
-        color: CapsuleColors.eduInfoCard,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0E6D8C), Color(0xFF148EA1)],
+        ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFF5EEAD4).withValues(alpha: 0.48),
-          width: 1.4,
+          color: const Color(0xFF5EEAD4),
+          width: 1.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0E7490).withValues(alpha: 0.16),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: horizontalBanner
           ? Row(
               children: [
                 SizedBox(
                   width: 96,
+                  height: 70,
                   child: AnimatedBuilder(
                     animation: _diagramController,
-                    builder: (context, _) {
-                      return CustomPaint(
-                        size: const Size(96, 62),
-                        painter: _AnimatedInfoDiagramPainter(
-                          diagramType: widget.info.diagramType,
-                          t: _diagramController.value,
-                        ),
-                      );
-                    },
+                    builder: (context, _) => CustomPaint(
+                      painter: _AnimatedInfoDiagramPainter(
+                        diagramType: widget.info.diagramType,
+                        t: _diagramController.value,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     widget.info.categoryLabel,
                     style: GoogleFonts.plusJakartaSans(
-                      color: const Color(0xFF99F6E4),
-                      fontSize: 11.2,
+                      color: Colors.white,
+                      fontSize: 12.2,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
+                      letterSpacing: 0.5,
+                      height: 1.25,
                     ),
                   ),
                 ),
@@ -732,26 +515,25 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                 Text(
                   widget.info.categoryLabel,
                   textAlign: TextAlign.center,
-                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFF99F6E4),
-                    fontSize: isVeryCompactH ? 8.8 : 10.6,
+                    color: const Color(0xFFCCFBF1),
+                    fontSize: isCompactH ? 10.6 : 11.4,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.65,
+                    height: 1.25,
                   ),
                 ),
-                SizedBox(height: isVeryCompactH ? 4 : 8),
-                Expanded(
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: isCompactH ? 108 : 156,
                   child: AnimatedBuilder(
                     animation: _diagramController,
-                    builder: (context, _) {
-                      return CustomPaint(
-                        painter: _AnimatedInfoDiagramPainter(
-                          diagramType: widget.info.diagramType,
-                          t: _diagramController.value,
-                        ),
-                      );
-                    },
+                    builder: (context, _) => CustomPaint(
+                      painter: _AnimatedInfoDiagramPainter(
+                        diagramType: widget.info.diagramType,
+                        t: _diagramController.value,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -759,27 +541,38 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     );
   }
 
-  Widget _buildLeadSummaryCard(bool isCompactH, bool isVeryCompactH) {
+  Widget _buildLeadSummaryCard(bool isCompact) {
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isVeryCompactH ? 9 : 13,
-        vertical: isVeryCompactH ? 5 : (isCompactH ? 7 : 12),
-      ),
+      padding: EdgeInsets.all(isCompact ? 11 : 14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFF99F6E4).withValues(alpha: 0.35),
-        ),
+        color: CapsuleColors.frostCard,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: CapsuleColors.frostBorder, width: 1.3),
       ),
-      child: Text(
-        widget.info.leadSummary,
-        style: GoogleFonts.inter(
-          color: const Color(0xFFECFEFF),
-          fontSize: isVeryCompactH ? 10.8 : (isCompactH ? 11.8 : 13.8),
-          fontWeight: FontWeight.w600,
-          height: isVeryCompactH ? 1.24 : 1.38,
-        ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.info_rounded,
+              color: Color(0xFF0284C7),
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              widget.info.leadSummary,
+              style: GoogleFonts.inter(
+                color: CapsuleColors.inkDark,
+                fontSize: isCompact ? 12.6 : 14.0,
+                fontWeight: FontWeight.w600,
+                height: 1.40,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -788,60 +581,71 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     List<GastroInfoSegment> segments, {
     required int index,
     required bool isCompactH,
-    required bool isVeryCompactH,
-    bool fillHeight = false,
   }) {
-    final badgeColors = [
-      const Color(0xFF34D399),
-      const Color(0xFF38BDF8),
-      const Color(0xFFFBBF24),
+    const badgeColors = [
+      Color(0xFF0D9488),
+      Color(0xFF0284C7),
+      Color(0xFFD97706),
+    ];
+    const tintBgs = [
+      Color(0xFFF0FDFA),
+      Color(0xFFF0F9FF),
+      Color(0xFFFFFBEB),
     ];
     final accent = badgeColors[index % badgeColors.length];
+    final tintBg = tintBgs[index % tintBgs.length];
 
-    final cardContent = Container(
+    return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isVeryCompactH ? 9 : (isCompactH ? 11 : 15),
-        vertical: isVeryCompactH ? 5.5 : (isCompactH ? 7.5 : 13),
+        horizontal: isCompactH ? 12 : 16,
+        vertical: isCompactH ? 10 : 13,
       ),
       decoration: BoxDecoration(
-        color: CapsuleColors.eduInfoCard,
-        borderRadius: BorderRadius.circular(isVeryCompactH ? 11 : 15),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: accent.withValues(alpha: 0.45),
-          width: 1.3,
+          color: accent.withValues(alpha: 0.36),
+          width: 1.4,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0C3154).withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Row(
-        crossAxisAlignment: fillHeight ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: isVeryCompactH ? 20 : (isCompactH ? 22 : 26),
-            height: isVeryCompactH ? 20 : (isCompactH ? 22 : 26),
+            width: isCompactH ? 24 : 28,
+            height: isCompactH ? 24 : 28,
             margin: const EdgeInsets.only(top: 1),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: accent.withValues(alpha: 0.7)),
+              color: tintBg,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.3),
             ),
             child: Center(
               child: Text(
                 '${index + 1}',
                 style: GoogleFonts.orbitron(
                   color: accent,
-                  fontSize: isVeryCompactH ? 9.5 : 11.2,
+                  fontSize: isCompactH ? 10.6 : 12.0,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ),
           ),
-          SizedBox(width: isVeryCompactH ? 8 : 11),
+          const SizedBox(width: 12),
           Expanded(
             child: RichText(
               text: TextSpan(
                 style: GoogleFonts.inter(
-                  color: CapsuleColors.textWhite,
-                  fontSize: isVeryCompactH ? 11.0 : (isCompactH ? 12.2 : 14.5),
-                  height: isVeryCompactH ? 1.24 : 1.38,
+                  color: CapsuleColors.inkDark,
+                  fontSize: isCompactH ? 13.0 : 14.8,
+                  height: 1.42,
                   fontWeight: FontWeight.w500,
                 ),
                 children: segments
@@ -850,9 +654,9 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                         text: seg.text,
                         style: seg.highlight
                             ? GoogleFonts.plusJakartaSans(
-                                color: CapsuleColors.termHighlightText,
-                                fontWeight: FontWeight.w900,
-                                backgroundColor: CapsuleColors.termHighlightBg,
+                                color: CapsuleColors.frostHighlightInk,
+                                fontWeight: FontWeight.w800,
+                                backgroundColor: CapsuleColors.frostHighlightBg,
                               )
                             : null,
                       ),
@@ -864,50 +668,64 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
         ],
       ),
     );
-    return cardContent;
   }
 
-  Widget _buildTakeawayCard(bool isCompactH, bool isVeryCompactH) {
+  Widget _buildTakeawayCard(bool isCompactH) {
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isVeryCompactH ? 10 : 14,
-        vertical: isVeryCompactH ? 5.5 : (isCompactH ? 7.5 : 12),
+        horizontal: isCompactH ? 12 : 16,
+        vertical: isCompactH ? 10 : 13,
       ),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF0E685B), Color(0xFF127A66)],
+          colors: [Color(0xFFECFDF5), Color(0xFFE6FBF7)],
         ),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: const Color(0xFF6EE7B7),
+          color: const Color(0xFF10B981),
           width: 1.6,
         ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: const Color(0xFFFDE047).withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(9),
+              color: const Color(0xFF10B981).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(
+            child: const Icon(
               Icons.lightbulb_rounded,
-              color: const Color(0xFFFEF08A),
-              size: isVeryCompactH ? 15 : 19,
+              color: Color(0xFF047857),
+              size: 19,
             ),
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 11),
           Expanded(
-            child: Text(
-              widget.info.keyTakeaway,
-              style: GoogleFonts.plusJakartaSans(
-                color: const Color(0xFFECFDF5),
-                fontSize: isVeryCompactH ? 10.8 : (isCompactH ? 12.0 : 13.8),
-                fontWeight: FontWeight.w800,
-                height: isVeryCompactH ? 1.24 : 1.34,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'À RETENIR',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: const Color(0xFF047857),
+                    fontSize: 10.6,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  widget.info.keyTakeaway,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: CapsuleColors.frostMintInk,
+                    fontSize: isCompactH ? 12.8 : 14.2,
+                    fontWeight: FontWeight.w800,
+                    height: 1.36,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -915,67 +733,29 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     );
   }
 
-  Widget _buildFooter(bool isCompactH, bool isVeryCompactH) {
-    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
-    final bool isWideFooter = MediaQuery.of(context).size.width >= 680 && !isCompactH;
+  Widget _buildFooter(bool isCompactH, bool isNarrow) {
     final double ratio = (_remainingMs / _autoDismissTotalMs).clamp(0.0, 1.0);
     final int secondsLeft = (_remainingMs / 1000).ceil().clamp(0, 15);
+    final bool locked = _isLocked;
     final bool urgent = _countdownStarted && secondsLeft <= 4 && !_isCountdownPaused;
-    final Color timerColor = _isCountdownPaused
-        ? const Color(0xFFFDE047)
-        : (urgent ? const Color(0xFFFBBF24) : const Color(0xFF5EEAD4));
+    final String statusText = _isCountdownPaused
+        ? 'Lecture en pause — le compte à rebours reprendra automatiquement.'
+        : (locked
+            ? 'Lecture obligatoire : fermeture automatique dans ${secondsLeft}s.'
+            : 'Reprise de l\'exploration...');
 
-    final countdownPill = InkWell(
-      key: const ValueKey('info_countdown_pill'),
-      borderRadius: BorderRadius.circular(12),
-      onTap: () {
-        _audio.playClick();
-        setState(() => _userPausedCountdown = !_userPausedCountdown);
-      },
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isVeryCompactH ? 7 : 10,
-          vertical: isVeryCompactH ? 4 : 6,
-        ),
-        decoration: BoxDecoration(
-          color: timerColor.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: timerColor.withValues(alpha: 0.7)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _isCountdownPaused
-                  ? Icons.pause_circle_outline_rounded
-                  : Icons.timer_outlined,
-              color: timerColor,
-              size: isVeryCompactH ? 14 : 16,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              _isCountdownPaused
-                  ? '${secondsLeft}s'
-                  : (_countdownStarted ? '${secondsLeft}s' : '15s'),
-              style: GoogleFonts.orbitron(
-                color: timerColor,
-                fontSize: isVeryCompactH ? 10.2 : 11.4,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final buttonLabel = locked
+        ? 'Continuer l\'exploration (${_countdownStarted ? secondsLeft : 15}s)'
+        : 'Continuer l\'exploration (+60 XP)';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Barre de compte à rebours discrète (15 secondes après l'animation d'entrée)
+        // Barre de progression fluide des 15 secondes obligatoires
         Container(
-          height: 3.5,
-          color: const Color(0xFF0A3E47),
+          height: 5.0,
+          color: const Color(0xFFD8ECF8),
           alignment: Alignment.centerLeft,
           child: AnimatedFractionallySizedBox(
             duration: const Duration(milliseconds: 110),
@@ -985,8 +765,8 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: urgent
-                      ? const [Color(0xFFFBBF24), Color(0xFFFB7185)]
-                      : const [Color(0xFF34D399), Color(0xFF22D3EE)],
+                      ? const [Color(0xFFF59E0B), Color(0xFFFB7185)]
+                      : const [Color(0xFF0EA5E9), Color(0xFF10B981)],
                 ),
               ),
             ),
@@ -994,27 +774,31 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
         ),
         Container(
           padding: EdgeInsets.fromLTRB(
-            isCompactH || isTightPortrait ? 11 : 20,
-            isVeryCompactH || isTightPortrait ? 4 : 8,
-            isCompactH || isTightPortrait ? 11 : 20,
-            isVeryCompactH || isTightPortrait ? 5 : (isCompactH ? 8 : 13),
+            isCompactH || isNarrow ? 12 : 22,
+            isCompactH ? 7 : 11,
+            isCompactH || isNarrow ? 12 : 22,
+            isCompactH ? 8 : 12,
           ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0B4E58).withValues(alpha: 0.58),
-          ),
+          color: const Color(0xFFEBF6FE),
           child: Row(
             children: [
-              countdownPill,
-              const SizedBox(width: 9),
-              if (isWideFooter) ...[
+              if (!isNarrow) ...[
+                Icon(
+                  _isCountdownPaused
+                      ? Icons.pause_circle_rounded
+                      : (locked ? Icons.lock_clock_rounded : Icons.check_circle_rounded),
+                  color: _isCountdownPaused
+                      ? const Color(0xFFD97706)
+                      : (locked ? const Color(0xFF0284C7) : const Color(0xFF059669)),
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _isCountdownPaused
-                        ? 'Minuteur en pause — reprenez ou continuez quand vous êtes prêt.'
-                        : 'Reprise automatique dans ${secondsLeft}s • ou continuez maintenant.',
+                    statusText,
                     style: GoogleFonts.inter(
-                      color: const Color(0xFFCCFBF1),
-                      fontSize: 11.6,
+                      color: CapsuleColors.inkMuted,
+                      fontSize: isCompactH ? 11.4 : 12.6,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1022,34 +806,43 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                 const SizedBox(width: 14),
               ],
               Expanded(
-                flex: isWideFooter ? 0 : 1,
+                flex: isNarrow ? 1 : 0,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: isWideFooter ? 255 : 0),
+                  constraints: BoxConstraints(minWidth: isNarrow ? 0 : 275),
                   child: SizedBox(
-                    height: isVeryCompactH || isTightPortrait ? 34 : (isCompactH ? 40 : 48),
+                    height: isCompactH ? 40 : 48,
                     child: ElevatedButton.icon(
+                      key: const ValueKey('info_continue_button'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF34D399),
-                        foregroundColor: CapsuleColors.inkDark,
+                        backgroundColor: locked
+                            ? const Color(0xFFCBD5E1)
+                            : const Color(0xFF10B981),
+                        disabledBackgroundColor: const Color(0xFFCBD5E1),
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: const Color(0xFF475569),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        elevation: 3,
-                        padding: EdgeInsets.symmetric(horizontal: isWideFooter ? 22 : 14),
+                        elevation: locked ? 0 : 3,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
                       ),
-                      icon: Icon(Icons.explore_rounded, size: isVeryCompactH ? 17 : 20),
+                      icon: Icon(
+                        locked ? Icons.lock_rounded : Icons.explore_rounded,
+                        size: 18,
+                      ),
                       label: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'Continuer l\'exploration (+60 XP)',
+                          buttonLabel,
                           maxLines: 1,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: isVeryCompactH ? 12.2 : (isCompactH ? 13.4 : 15.0),
-                            fontWeight: FontWeight.w900,
+                            fontSize: isCompactH ? 12.6 : 14.2,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                      onPressed: () => _handleContinue(),
+                      // STRICTEMENT DÉSACTIVÉ pendant les 15 secondes complètes
+                      onPressed: locked ? null : _autoCloseAndResume,
                     ),
                   ),
                 ),
@@ -1060,6 +853,106 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
       ],
     );
   }
+}
+
+class _CountdownRingBadge extends StatelessWidget {
+  final double progress;
+  final int secondsLeft;
+  final bool isPaused;
+  final bool isUrgent;
+  final double size;
+
+  const _CountdownRingBadge({
+    required this.progress,
+    required this.secondsLeft,
+    required this.isPaused,
+    required this.isUrgent,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color ringColor = isPaused
+        ? const Color(0xFFFEF08A)
+        : (isUrgent ? const Color(0xFFFDE047) : Colors.white);
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size(size, size),
+            painter: _RingCountdownPainter(
+              progress: progress,
+              color: ringColor,
+              trackColor: Colors.white.withValues(alpha: 0.25),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${secondsLeft}s',
+                style: GoogleFonts.orbitron(
+                  color: Colors.white,
+                  fontSize: size < 45 ? 10.2 : 11.4,
+                  fontWeight: FontWeight.w900,
+                  height: 1.0,
+                ),
+              ),
+              Icon(
+                isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                color: ringColor,
+                size: 11,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RingCountdownPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  const _RingCountdownPainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width / 2) - 3.5;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final fgPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      math.pi * 2 * progress.clamp(0.0, 1.0),
+      false,
+      fgPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingCountdownPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class _AnimatedInfoDiagramPainter extends CustomPainter {
@@ -1081,11 +974,10 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
 
     switch (diagramType) {
       case 'gut_anatomy_flow':
-        // Villi brush border wave (left) + colon water droplets (right)
         final villiPaint = Paint()
-          ..color = const Color(0xFF5EEAD4)
+          ..color = const Color(0xFF99F6E4)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2
+          ..strokeWidth = 3.4
           ..strokeCap = StrokeCap.round;
         final path = Path();
         for (double x = 10; x <= w * 0.56; x += 6) {
@@ -1101,14 +993,13 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
           final dropY = ((h * 0.28 + i * 24 + t * 50) % (h * 0.65)) + h * 0.18;
           canvas.drawCircle(
             Offset(w * 0.78 + math.sin(phase + i) * 5, dropY),
-            6.5,
-            Paint()..color = const Color(0xFF38BDF8),
+            7.0,
+            Paint()..color = const Color(0xFF7DD3FC),
           );
         }
         break;
 
       case 'skin_protection':
-        // Sun rays + protective dermatology shield
         final sunPos = Offset(w * 0.26, h * 0.30);
         canvas.drawCircle(
           sunPos,
@@ -1121,7 +1012,7 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
             sunPos + Offset(math.cos(a) * 18, math.sin(a) * 18),
             sunPos + Offset(math.cos(a) * 25, math.sin(a) * 25),
             Paint()
-              ..color = const Color(0xFFFDE047)
+              ..color = const Color(0xFFFEF08A)
               ..strokeWidth = 2.0,
           );
         }
@@ -1135,20 +1026,19 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
           ..close();
         canvas.drawPath(
           shield,
-          Paint()..color = const Color(0xFF34D399).withValues(alpha: 0.30),
+          Paint()..color = const Color(0xFF6EE7B7).withValues(alpha: 0.35),
         );
         canvas.drawPath(
           shield,
           Paint()
-            ..color = const Color(0xFF34D399)
+            ..color = const Color(0xFF6EE7B7)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.8,
         );
         break;
 
       case 'crp_biomarker':
-        // Repeated elevated CRP bar trend triggering green alert scan
-        final barColor = Paint()..color = const Color(0xFFFB7185);
+        final barColor = Paint()..color = const Color(0xFFFDA4AF);
         for (int i = 0; i < 4; i++) {
           final bh = h * (0.34 + i * 0.11 + math.sin(phase + i) * 0.04);
           final bx = w * (0.18 + i * 0.18);
@@ -1164,37 +1054,35 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
           Offset(w * 0.12, h * 0.46),
           Offset(w * 0.90, h * 0.46),
           Paint()
-            ..color = const Color(0xFFFDE047)
-            ..strokeWidth = 2.2,
+            ..color = const Color(0xFFFEF08A)
+            ..strokeWidth = 2.4,
         );
         break;
 
       case 'iron_fatigue':
-        // Red blood cells capturing glowing iron molecules
         for (int i = 0; i < 3; i++) {
           final rx = w * (0.28 + i * 0.22);
           final ry = cy + math.sin(phase + i * 1.4) * 14.0;
           canvas.drawCircle(
             Offset(rx, ry),
             15.0,
-            Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.78),
+            Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.85),
           );
           canvas.drawCircle(
             Offset(rx, ry),
-            5.5,
-            Paint()..color = const Color(0xFFFDE047),
+            5.8,
+            Paint()..color = const Color(0xFFFEF08A),
           );
         }
         break;
 
       case 'colonoscopy_watch':
-        // Scanning colonoscope lens sweeping gently over lumen curve
         canvas.drawPath(
           Path()
             ..moveTo(w * 0.12, h * 0.72)
             ..quadraticBezierTo(cx, h * 0.20, w * 0.88, h * 0.68),
           Paint()
-            ..color = const Color(0xFFFDA4AF).withValues(alpha: 0.65)
+            ..color = const Color(0xFFFECDD3).withValues(alpha: 0.80)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 10.0
             ..strokeCap = StrokeCap.round,
@@ -1205,14 +1093,13 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
           Offset(sx, sy),
           14.0,
           Paint()
-            ..color = const Color(0xFF22D3EE)
+            ..color = const Color(0xFF67E8F9)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.8,
+            ..strokeWidth = 3.0,
         );
         break;
 
       case 'remission_vs_cure':
-        // Smooth calm sinusoidal green wave guarded by active dome
         final wave = Path();
         for (double x = 14; x <= w - 14; x += 6) {
           final y = cy + math.sin(x * 0.08 + phase) * 8.0;
@@ -1225,42 +1112,40 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
         canvas.drawPath(
           wave,
           Paint()
-            ..color = const Color(0xFF34D399)
+            ..color = const Color(0xFF6EE7B7)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.2,
+            ..strokeWidth = 3.4,
         );
         canvas.drawCircle(
           Offset(cx, cy),
           math.min(w, h) * 0.34 + math.sin(phase) * 2.5,
           Paint()
-            ..color = const Color(0xFF5EEAD4).withValues(alpha: 0.45)
+            ..color = const Color(0xFF99F6E4).withValues(alpha: 0.55)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.0,
         );
         break;
 
       case 'nutrition_balance':
-        // Diverse glowing plate ring
         final r = math.min(w, h) * 0.30;
         canvas.drawCircle(
           Offset(cx, cy),
           r,
-          Paint()
-            ..color = const Color(0xFF22D3EE).withValues(alpha: 0.25),
+          Paint()..color = const Color(0xFF67E8F9).withValues(alpha: 0.25),
         );
         canvas.drawCircle(
           Offset(cx, cy),
           r,
           Paint()
-            ..color = const Color(0xFF34D399)
+            ..color = const Color(0xFF6EE7B7)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.6,
+            ..strokeWidth = 2.8,
         );
         final foodColors = [
-          const Color(0xFF34D399),
-          const Color(0xFFFBBF24),
-          const Color(0xFF38BDF8),
-          const Color(0xFFFB7185),
+          const Color(0xFF6EE7B7),
+          const Color(0xFFFDE047),
+          const Color(0xFF7DD3FC),
+          const Color(0xFFFDA4AF),
         ];
         for (int i = 0; i < 4; i++) {
           final a = phase * 0.5 + i * math.pi / 2;
@@ -1275,31 +1160,30 @@ class _AnimatedInfoDiagramPainter extends CustomPainter {
       case 'maternity_pathway':
       case 'newborn_breastfeeding':
       default:
-        // Protective maternal-fetal cocoon rings with harmonic pulse
         final r = math.min(w, h) * 0.30;
         canvas.drawCircle(
           Offset(cx, cy),
           r + math.sin(phase) * 4.0,
-          Paint()
-            ..color = const Color(0xFFFDA4AF).withValues(alpha: 0.35),
+          Paint()..color = const Color(0xFFFECDD3).withValues(alpha: 0.35),
         );
         canvas.drawCircle(
           Offset(cx, cy),
           r + math.sin(phase) * 4.0,
           Paint()
-            ..color = const Color(0xFFFB7185)
+            ..color = const Color(0xFFFDA4AF)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.4,
+            ..strokeWidth = 2.6,
         );
         canvas.drawCircle(
           Offset(cx, cy),
           r * 0.45,
-          Paint()..color = const Color(0xFF5EEAD4),
+          Paint()..color = const Color(0xFF99F6E4),
         );
         break;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _AnimatedInfoDiagramPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _AnimatedInfoDiagramPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.diagramType != diagramType;
 }

@@ -95,10 +95,10 @@ class _StomachCosmicPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color(0xFF125488),
-          Color(0xFF1B72AA),
-          Color(0xFF228FB8),
-          Color(0xFF16679C),
+          Color(0xFF0F5E96),
+          Color(0xFF1A7BB5),
+          Color(0xFF249AC2),
+          Color(0xFF1571A8),
         ],
         stops: [0.0, 0.35, 0.72, 1.0],
       ).createShader(bgRect);

@@ -100,11 +100,15 @@ void main() {
       expect(find.text('Temps libre'), findsOneWidget);
       expect(find.text('Valider ma réponse'), findsOneWidget);
 
-      // Select the correct option, validate, inspect centered Comprendre la réponse window, then continue
-      await tester.tap(find.textContaining(q12.options[q12.correctOptionIndex]));
+      // Select the correct option, validate, inspect centered Comprendre la réponse window
+      final q12CorrectOpt = find.textContaining(q12.options[q12.correctOptionIndex]);
+      await tester.ensureVisible(q12CorrectOpt);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(q12CorrectOpt);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Valider ma réponse'));
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
       expect(tester.takeException(), isNull);
       expect(find.text('Comprendre la réponse'), findsOneWidget);
       expect(find.text('Bonne réponse'), findsOneWidget);
@@ -112,22 +116,35 @@ void main() {
       expect(find.text('EXPLICATION SCIENTIFIQUE'), findsOneWidget);
       expect(find.textContaining(q12.explanation, findRichText: true), findsOneWidget);
       expect(find.textContaining('POURQUOI LES AUTRES CHOIX NE CONVIENNENT PAS'), findsOneWidget);
-      expect(find.text('Poursuivre la mission'), findsOneWidget);
 
-      await tester.tap(find.text('Poursuivre la mission'));
+      // Button MUST be disabled during the mandatory 15s countdown — clicking/Enter/Space must NOT close!
+      final continueBtn1 = tester.widget<ElevatedButton>(
+        find.byKey(const ValueKey('explanation_continue_button')),
+      );
+      expect(continueBtn1.onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('explanation_continue_button')), warnIfMissed: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(seconds: 5));
+      expect(validatedIdx, isNull);
+
+      // Complete remaining 10s + smooth 260ms exit -> auto-resumes gameplay!
+      await tester.pump(const Duration(milliseconds: 10500));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump(const Duration(milliseconds: 80));
       expect(validatedIdx, q12.correctOptionIndex);
       expect(validatedCorrect, true);
 
-      // Verify wrong answer shows Réponse incorrecte + exact answer + continues cleanly (never blocks)
+      // Verify wrong answer shows Réponse incorrecte + Votre choix + exact answer + auto-continues after 15s
+      validatedIdx = null;
+      validatedCorrect = null;
       final wrongIdx = (q12.correctOptionIndex + 1) % q12.options.length;
       await pumpAtSize(
         tester,
         const Size(740, 340),
         Scaffold(
           body: CheckpointQuestionDialog(
+            key: const ValueKey('q12_wrong_mob'),
             question: q12,
             checkpointIndex: 2,
             onAnswerValidated: (idx, isCorrect) {
@@ -137,18 +154,22 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.textContaining(q12.options[wrongIdx]));
+      final q12WrongOpt = find.textContaining(q12.options[wrongIdx]);
+      await tester.ensureVisible(q12WrongOpt);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(q12WrongOpt);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Valider ma réponse'));
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
       expect(tester.takeException(), isNull);
       expect(find.text('Comprendre la réponse'), findsOneWidget);
       expect(find.text('Réponse incorrecte'), findsOneWidget);
+      expect(find.text('VOTRE CHOIX'), findsOneWidget);
       expect(find.text('RÉPONSE EXACTE'), findsOneWidget);
-      await tester.tap(find.text('Poursuivre la mission'));
+      await tester.pump(const Duration(milliseconds: 15500));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump(const Duration(milliseconds: 80));
       expect(validatedIdx, wrongIdx);
       expect(validatedCorrect, false);
     });
@@ -283,7 +304,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('All 9 Info Cards fit without scrolling, ignore Space, pause accurately, and auto-dismiss after exactly 15s', (tester) async {
+    testWidgets('All 9 Info Cards lock continue button for full 15s, ignore clicks/keys, pause accurately, and auto-dismiss', (tester) async {
       for (final info in gastroQuestInfoCards) {
         bool continued = false;
         await pumpAtSize(
@@ -299,7 +320,6 @@ void main() {
           ),
         );
         expect(tester.takeException(), isNull, reason: 'Desktop overflow on ${info.id}');
-        expect(find.byType(SingleChildScrollView), findsNothing, reason: 'Info ${info.id} must not require scroll on desktop');
         expect(find.text(info.keyTakeaway), findsOneWidget);
 
         await pumpAtSize(
@@ -315,23 +335,32 @@ void main() {
           ),
         );
         expect(tester.takeException(), isNull, reason: 'Mobile landscape overflow on ${info.id}');
-        expect(find.byType(SingleChildScrollView), findsNothing, reason: 'Info ${info.id} must not require scroll on mobile landscape');
         expect(find.text(info.keyTakeaway), findsOneWidget);
 
-        // Wait for entrance animation (620ms) + 14.5s + Space -> MUST still be open!
-        await tester.pump(const Duration(milliseconds: 700));
-        await tester.pump(const Duration(milliseconds: 14500));
+        // Wait for entrance animation (580ms) -> button MUST be strictly disabled!
+        await tester.pump(const Duration(milliseconds: 650));
+        final btn = tester.widget<ElevatedButton>(
+          find.byKey(const ValueKey('info_continue_button')),
+        );
+        expect(btn.onPressed, isNull, reason: 'Info ${info.id} button must be disabled during 15s lock');
+        await tester.tap(find.byKey(const ValueKey('info_continue_button')), warnIfMissed: false);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
+
+        // At 14.5s post-animation -> MUST still be open!
+        await tester.pump(const Duration(milliseconds: 14500));
+        await tester.tap(find.byKey(const ValueKey('info_continue_button')), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 100));
-        expect(continued, false, reason: 'Info ${info.id} closed early or on Space before 15s elapsed');
+        expect(continued, false, reason: 'Info ${info.id} closed early before 15s elapsed');
 
         // Remaining ~0.4s + 280ms reverse exit animation -> MUST auto-dismiss cleanly!
         await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(continued, true, reason: 'Info ${info.id} did not auto-dismiss after 15s');
       }
 
-      // Pause/resume countdown via lifecycle inactive/resumed & pill toggle
+      // Pause/resume countdown via lifecycle inactive/resumed
       bool lifecycleContinued = false;
       await pumpAtSize(
         tester,
@@ -345,7 +374,7 @@ void main() {
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 650));
       await tester.pump(const Duration(seconds: 5));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump(const Duration(seconds: 15));
@@ -354,32 +383,12 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
       expect(lifecycleContinued, false, reason: 'Info countdown resumed from wrong remaining time');
       await tester.pump(const Duration(milliseconds: 1600));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(lifecycleContinued, true, reason: 'Info countdown should finish after remaining 10s');
-
-      // Manual click closes early cleanly
-      bool clickedContinue = false;
-      await pumpAtSize(
-        tester,
-        const Size(1280, 720),
-        Scaffold(
-          body: PedagogicalInfoOverlay(
-            key: const ValueKey('manual_close_test'),
-            info: gastroQuestInfoCards.first,
-            encounterIndex: 1,
-            onContinue: () => clickedContinue = true,
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 700));
-      await tester.tap(find.text("Continuer l'exploration (+60 XP)"));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(clickedContinue, true);
+      expect(lifecycleContinued, true, reason: 'Info countdown should finish after remaining 10s');
     });
 
-    testWidgets('All 8 QCM explanations fit completely without scrolling and auto-dismiss after exactly 15s', (tester) async {
+    testWidgets('All 8 QCM explanations render brightly with zero overflow, lock button for full 15s, and auto-dismiss', (tester) async {
       for (final q in gastroQuestQuestions) {
         bool validatedCalled = false;
         await pumpAtSize(
@@ -401,25 +410,24 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
         await tester.tap(find.text('Valider ma réponse'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 750));
+        await tester.pump(const Duration(milliseconds: 700));
         expect(tester.takeException(), isNull, reason: 'Desktop explanation overflow on Q${q.id}');
         expect(find.text('Comprendre la réponse'), findsOneWidget);
         expect(find.textContaining(q.explanation, findRichText: true), findsOneWidget);
-        expect(find.text('Poursuivre la mission'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('explanation_phase')),
-            matching: find.byType(SingleChildScrollView),
-          ),
-          findsNothing,
-          reason: 'Q${q.id} explanation must not hide content behind a scroll view on desktop',
-        );
 
-        // Wait 14.5 seconds + Space -> MUST still be open!
-        await tester.pump(const Duration(milliseconds: 14500));
+        // Button MUST be strictly disabled during full 15s countdown
+        final btn = tester.widget<ElevatedButton>(
+          find.byKey(const ValueKey('explanation_continue_button')),
+        );
+        expect(btn.onPressed, isNull, reason: 'Q${q.id} button must be disabled during 15s lock');
+        await tester.tap(find.byKey(const ValueKey('explanation_continue_button')), warnIfMissed: false);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
+
+        // Wait 14.5 seconds -> MUST still be open!
+        await tester.pump(const Duration(milliseconds: 14500));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(validatedCalled, false, reason: 'Q${q.id} explanation closed early or on Space');
+        expect(validatedCalled, false, reason: 'Q${q.id} explanation closed early');
 
         // After remaining ~0.4s + 260ms exit animation -> MUST auto-dismiss cleanly!
         await tester.pump(const Duration(milliseconds: 600));
@@ -427,7 +435,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         expect(validatedCalled, true, reason: 'Q${q.id} explanation did not auto-dismiss after 15s');
 
-        // Verify mobile landscape (740x340) zero overflow & zero scroll on explanation
+        // Verify mobile landscape (740x340) zero overflow on explanation
         bool mobCalled = false;
         await pumpAtSize(
           tester,
@@ -448,16 +456,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
         await tester.tap(find.text('Valider ma réponse'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 750));
+        await tester.pump(const Duration(milliseconds: 700));
         expect(tester.takeException(), isNull, reason: 'Mobile landscape explanation overflow on Q${q.id}');
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('explanation_phase')),
-            matching: find.byType(SingleChildScrollView),
-          ),
-          findsNothing,
-          reason: 'Q${q.id} explanation must not hide content behind a scroll view on mobile landscape',
-        );
         expect(mobCalled, false);
       }
     });

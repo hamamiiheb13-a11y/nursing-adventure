@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:ui';
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
@@ -217,8 +216,6 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final bool isDesktopWide = media.size.width > 960 &&
-        (!kIsWeb || defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux || media.size.width > 1100);
     final bool isTouchLayout = media.size.width < 920 || media.size.height < 520;
 
     return RotationWarningWrapper(
@@ -228,19 +225,8 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
           focusNode: _focusNode,
           autofocus: true,
           onKeyEvent: _handleKeyEvent,
-          child: Center(
-            child: Container(
-              constraints: isDesktopWide
-                  ? const BoxConstraints(maxWidth: 1280, maxHeight: 780)
-                  : const BoxConstraints.expand(),
-              decoration: isDesktopWide
-                  ? BoxDecoration(
-                      border: Border.symmetric(
-                        vertical: BorderSide(color: CapsuleColors.cardBorder, width: 1.5),
-                      ),
-                    )
-                  : null,
-              child: Stack(
+          child: SizedBox.expand(
+            child: Stack(
                 children: [
                   // 1. Live 2D Canvas isolated in RepaintBoundary + Manual Mouse Cursor & Canvas Touch Steering
                   Positioned.fill(
@@ -554,7 +540,6 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                   ),
                 ],
               ),
-            ),
           ),
         ),
       ),

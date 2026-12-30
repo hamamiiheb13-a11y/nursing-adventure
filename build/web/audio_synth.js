@@ -298,7 +298,7 @@
     },
 
     playOptionSelect: function () {
-      playTone(840, 0.00, 0.055, 'sine', 0.22, 1180);
+      playTone(784.00, 0.00, 0.06, 'sine', 0.20, 1046.50);
     },
 
     playBossPhase2: function () {
@@ -506,7 +506,7 @@
       if (ctx && bgmFilterNode) {
         try {
           bgmFilterNode.frequency.setTargetAtTime(
-            targetMode === 'boss' ? 2400 : 1680,
+            targetMode === 'boss' ? 2450 : 1780,
             ctx.currentTime,
             0.25
           );

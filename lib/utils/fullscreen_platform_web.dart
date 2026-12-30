@@ -24,3 +24,11 @@ void setWebFullscreen(bool enable) {
     // Graceful fallback if browser permissions restrict fullscreen
   }
 }
+
+bool? getWebFullscreenState() {
+  try {
+    return _fullscreenElement != null;
+  } catch (_) {
+    return null;
+  }
+}

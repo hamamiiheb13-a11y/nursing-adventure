@@ -4,15 +4,17 @@ import 'fullscreen_platform_stub.dart'
 
 class FullscreenUtil {
   static bool _isFullscreen = false;
-  static bool get isFullscreen => _isFullscreen;
+  static bool get isFullscreen =>
+      platform_fs.getWebFullscreenState() ?? _isFullscreen;
 
   static void toggle() {
-    _isFullscreen = !_isFullscreen;
-    if (_isFullscreen) {
+    final next = !isFullscreen;
+    _isFullscreen = next;
+    if (next) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    platform_fs.setWebFullscreen(_isFullscreen);
+    platform_fs.setWebFullscreen(next);
   }
 }

@@ -7,6 +7,7 @@ import '../models/game_progress.dart';
 import '../models/gastro_world.dart';
 import '../services/storage_service.dart';
 import '../theme/capsule_theme.dart';
+import '../utils/fullscreen_util.dart';
 import '../widgets/capsule_parallax_background.dart';
 import 'capsule_warriors_how_to_play_screen.dart';
 import 'capsule_warriors_intro_screen.dart';
@@ -509,6 +510,38 @@ class _CapsuleWarriorsHomeScreenState extends State<CapsuleWarriorsHomeScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        _audio.playClick();
+                        FullscreenUtil.toggle();
+                        setState(() {});
+                      },
+                      child: Tooltip(
+                        message: FullscreenUtil.isFullscreen
+                            ? 'Quitter le plein écran'
+                            : 'Mode plein écran',
+                        child: Container(
+                          padding: const EdgeInsets.all(7.5),
+                          decoration: BoxDecoration(
+                            color: CapsuleColors.oceanSurface.withValues(alpha: 0.90),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: CapsuleColors.cyanGlow.withValues(alpha: 0.65),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Icon(
+                            FullscreenUtil.isFullscreen
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
+                            color: CapsuleColors.cyanGlow,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () {

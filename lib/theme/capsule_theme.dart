@@ -3,26 +3,40 @@ import 'package:google_fonts/google_fonts.dart';
 
 class CapsuleColors {
   // Bright Sunlit Oceanic Cerulean Palette (Vibrant, airy, high contrast, zero dark walls)
-  static const Color deepOcean = Color(0xFF125488);
-  static const Color oceanSurface = Color(0xFF1B72AA);
-  static const Color cardOcean = Color(0xFF2386C2);
-  static const Color cardBorder = Color(0x885EEAD4);
+  static const Color deepOcean = Color(0xFF0F5E96);
+  static const Color oceanSurface = Color(0xFF1A7BB5);
+  static const Color cardOcean = Color(0xFF238FCC);
+  static const Color cardBorder = Color(0x997DF9E6);
 
-  // Premium Educational Reading Surfaces (Luminous calm ocean-teal & frosted ink)
-  static const Color eduSurfaceTop = Color(0xFF166999);
-  static const Color eduSurfaceMid = Color(0xFF1A7AA6);
-  static const Color eduSurfaceBot = Color(0xFF125E8A);
-  static const Color eduCardBg = Color(0xFF0E4F77);
-  static const Color eduInfoTop = Color(0xFF0F6B74);
-  static const Color eduInfoMid = Color(0xFF147E87);
-  static const Color eduInfoBot = Color(0xFF0D5B66);
-  static const Color eduInfoCard = Color(0xFF0B515C);
-  static const Color termHighlightBg = Color(0x30FDE047);
+  // Premium Educational Reading Surfaces (Luminous ocean framing + crisp frosted white medical cards)
+  static const Color eduSurfaceTop = Color(0xFF1477AC);
+  static const Color eduSurfaceMid = Color(0xFF1B8FBF);
+  static const Color eduSurfaceBot = Color(0xFF0F6B99);
+  static const Color eduCardBg = Color(0xFF0E5A85);
+  static const Color eduInfoTop = Color(0xFF0D7C82);
+  static const Color eduInfoMid = Color(0xFF14969B);
+  static const Color eduInfoBot = Color(0xFF0D6E7B);
+  static const Color eduInfoCard = Color(0xFF0B5C67);
+  static const Color termHighlightBg = Color(0x45FDE047);
   static const Color termHighlightText = Color(0xFFFEF08A);
 
-  // Bright Clinical Reading Surfaces (High-contrast book-grade readability for Modals)
-  static const Color frostSurface = Color(0xFFF4F9FF);
-  static const Color frostCard = Color(0xFFE6F2FE);
+  // Bright Clinical Reading Surfaces (High-contrast book-grade readability for Educational Panels)
+  static const Color frostSurface = Color(0xFFF4FAFF);
+  static const Color frostCard = Color(0xFFE6F4FF);
+  static const Color frostBorder = Color(0xFFBAE0F7);
+  static const Color frostHighlightBg = Color(0xFFFEF08A);
+  static const Color frostHighlightInk = Color(0xFF0C4A6E);
+  static const Color frostTealBg = Color(0xFFE6FBF7);
+  static const Color frostTealBorder = Color(0xFF5EEAD4);
+  static const Color frostAmberBg = Color(0xFFFFFBEB);
+  static const Color frostAmberBorder = Color(0xFFFCD34D);
+  static const Color frostAmberInk = Color(0xFF92400E);
+  static const Color frostRoseBg = Color(0xFFFFF1F2);
+  static const Color frostRoseBorder = Color(0xFFFDA4AF);
+  static const Color frostRoseInk = Color(0xFF9F1239);
+  static const Color frostMintBg = Color(0xFFECFDF5);
+  static const Color frostMintBorder = Color(0xFF6EE7B7);
+  static const Color frostMintInk = Color(0xFF065F46);
   static const Color inkDark = Color(0xFF0C3154);
   static const Color inkMuted = Color(0xFF3A5F82);
 
