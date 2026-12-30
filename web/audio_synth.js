@@ -78,13 +78,20 @@
     return audioCtx;
   }
 
-  // Auto-unlock WebAudio on first user interaction anywhere
+  // Auto-unlock & safely resume WebAudio after browser autoplay restrictions
   const unlockEvents = ['click', 'touchstart', 'pointerdown', 'keydown'];
   function unlockAudio() {
     getAudioContext();
-    unlockEvents.forEach(e => window.removeEventListener(e, unlockAudio));
+    if (audioCtx && audioCtx.state === 'running') {
+      unlockEvents.forEach(e => window.removeEventListener(e, unlockAudio));
+    }
   }
   unlockEvents.forEach(e => window.addEventListener(e, unlockAudio, { passive: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && audioCtx && audioCtx.state === 'suspended' && bgmEnabled && !isMuted) {
+      audioCtx.resume().catch(() => {});
+    }
+  });
 
   function playTone(freq, startOffset, duration, type, volume, endFreq) {
     const ctx = getAudioContext();
@@ -148,17 +155,18 @@
     },
 
     playCorrect: function () {
-      // Bright sparkling major chord arpeggio
-      playTone(523.25, 0.00, 0.18, 'sine', 0.32);
-      playTone(659.25, 0.07, 0.20, 'sine', 0.34);
-      playTone(783.99, 0.14, 0.24, 'triangle', 0.36);
-      playTone(1046.50, 0.22, 0.42, 'sine', 0.38);
+      // Bright uplifting major-9th celebration arpeggio
+      playTone(523.25, 0.00, 0.18, 'sine', 0.28);
+      playTone(659.25, 0.07, 0.20, 'sine', 0.30);
+      playTone(783.99, 0.14, 0.24, 'triangle', 0.30);
+      playTone(987.77, 0.21, 0.28, 'sine', 0.26);
+      playTone(1174.66, 0.28, 0.44, 'sine', 0.28);
     },
 
     playWrong: function () {
       // Soft, calm educational chime (encouraging, non-punishing)
-      playTone(392.00, 0.00, 0.20, 'sine', 0.24);
-      playTone(329.63, 0.14, 0.30, 'triangle', 0.22);
+      playTone(392.00, 0.00, 0.22, 'sine', 0.20);
+      playTone(329.63, 0.15, 0.34, 'sine', 0.18);
     },
 
     playStar: function () {
@@ -441,17 +449,18 @@
 
       try {
         const now = ctx.currentTime;
-        // Lead melody
+        // Lead melody (warm marimba-smooth envelope with gentle attack)
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = activeTrackMode === 'boss' ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(note.f, now);
-        gain.gain.setValueAtTime(activeTrackMode === 'boss' ? 0.28 : 0.22, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.92);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(activeTrackMode === 'boss' ? 0.26 : 0.22, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.96);
         osc.connect(gain);
         gain.connect(bgmGainNode);
         osc.start(now);
-        osc.stop(now + note.d);
+        osc.stop(now + note.d + 0.02);
 
         // Soft fifth harmonic shimmer on even notes for fuller atmosphere
         if (BGM.noteIdx % 2 === 0) {
@@ -459,12 +468,13 @@
           const padGain = ctx.createGain();
           pad.type = 'sine';
           pad.frequency.setValueAtTime(note.f * 1.5, now);
-          padGain.gain.setValueAtTime(0.065, now);
-          padGain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.95);
+          padGain.gain.setValueAtTime(0.001, now);
+          padGain.gain.linearRampToValueAtTime(0.068, now + 0.02);
+          padGain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.98);
           pad.connect(padGain);
           padGain.connect(bgmGainNode);
           pad.start(now);
-          pad.stop(now + note.d);
+          pad.stop(now + note.d + 0.02);
         }
 
         // Warm Bass Pulse
@@ -472,12 +482,13 @@
         const bassGain = ctx.createGain();
         bass.type = 'triangle';
         bass.frequency.setValueAtTime(note.b, now);
-        bassGain.gain.setValueAtTime(activeTrackMode === 'boss' ? 0.24 : 0.15, now);
-        bassGain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.85);
+        bassGain.gain.setValueAtTime(0.001, now);
+        bassGain.gain.linearRampToValueAtTime(activeTrackMode === 'boss' ? 0.22 : 0.14, now + 0.016);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + note.d * 0.90);
         bass.connect(bassGain);
         bassGain.connect(bgmGainNode);
         bass.start(now);
-        bass.stop(now + note.d);
+        bass.stop(now + note.d + 0.02);
       } catch (_) {}
 
       bgmTimer = setTimeout(BGM.playNextNote, note.d * 1000);
@@ -495,7 +506,7 @@
       if (ctx && bgmFilterNode) {
         try {
           bgmFilterNode.frequency.setTargetAtTime(
-            targetMode === 'boss' ? 2250 : 1380,
+            targetMode === 'boss' ? 2400 : 1680,
             ctx.currentTime,
             0.25
           );
@@ -536,14 +547,15 @@
   };
 
   SFX.playExplanationOpen = function () {
-    playTone(493.88, 0.00, 0.12, 'sine', 0.22);
-    playTone(659.25, 0.08, 0.18, 'sine', 0.24);
+    playTone(523.25, 0.00, 0.16, 'sine', 0.18);
+    playTone(659.25, 0.08, 0.22, 'sine', 0.20);
+    playTone(783.99, 0.16, 0.26, 'sine', 0.16);
   };
 
   SFX.playInfoOpen = function () {
-    playTone(523.25, 0.00, 0.14, 'sine', 0.20);
-    playTone(783.99, 0.07, 0.18, 'sine', 0.22);
-    playTone(1046.50, 0.14, 0.28, 'triangle', 0.20);
+    playTone(523.25, 0.00, 0.16, 'sine', 0.18);
+    playTone(783.99, 0.07, 0.20, 'sine', 0.20);
+    playTone(1046.50, 0.15, 0.30, 'triangle', 0.18);
   };
 
   SFX.playSwimRipple = function () {

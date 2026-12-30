@@ -254,7 +254,7 @@ class ArcadeGameController extends ChangeNotifier {
     final rand = math.Random(level * 777);
     backgroundCells.clear();
     // Cleaner, less cluttered organic aquatic droplets
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 6; i++) {
       backgroundCells.add(
         BackgroundErythrocyte(
           position: Offset(rand.nextDouble() * totalDistance, 85.0 + rand.nextDouble() * 340.0),

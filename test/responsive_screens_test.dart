@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:nursing_adventure/arcade/checkpoint_question_dialog.dart';
@@ -109,7 +110,7 @@ void main() {
       expect(find.text('Bonne réponse'), findsOneWidget);
       expect(find.text('RÉPONSE EXACTE'), findsOneWidget);
       expect(find.text('EXPLICATION SCIENTIFIQUE'), findsOneWidget);
-      expect(find.textContaining(q12.explanation), findsOneWidget);
+      expect(find.textContaining(q12.explanation, findRichText: true), findsOneWidget);
       expect(find.textContaining('POURQUOI LES AUTRES CHOIX NE CONVIENNENT PAS'), findsOneWidget);
       expect(find.text('Poursuivre la mission'), findsOneWidget);
 
@@ -276,6 +277,173 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('All 9 Info Cards fit without scrolling, ignore Space, and never auto-dismiss after 15s', (tester) async {
+      for (final info in gastroQuestInfoCards) {
+        bool continued = false;
+        await pumpAtSize(
+          tester,
+          const Size(1280, 720),
+          Scaffold(
+            body: PedagogicalInfoOverlay(
+              key: ValueKey('desk_${info.id}'),
+              info: info,
+              encounterIndex: 1,
+              onContinue: () => continued = true,
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: 'Desktop overflow on ${info.id}');
+        expect(find.byType(SingleChildScrollView), findsNothing, reason: 'Info ${info.id} must not require scroll on desktop');
+        expect(find.text(info.keyTakeaway), findsOneWidget);
+
+        await pumpAtSize(
+          tester,
+          const Size(740, 340),
+          Scaffold(
+            body: PedagogicalInfoOverlay(
+              key: ValueKey('mob_${info.id}'),
+              info: info,
+              encounterIndex: 1,
+              onContinue: () => continued = true,
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: 'Mobile landscape overflow on ${info.id}');
+        expect(find.byType(SingleChildScrollView), findsNothing, reason: 'Info ${info.id} must not require scroll on mobile landscape');
+        expect(find.text(info.keyTakeaway), findsOneWidget);
+
+        // Wait 15 seconds + press Space -> must stay open!
+        await tester.pump(const Duration(seconds: 15));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(continued, false, reason: 'Info ${info.id} auto-dismissed or closed on Space');
+      }
+
+      // Manual click closes cleanly
+      bool clickedContinue = false;
+      await pumpAtSize(
+        tester,
+        const Size(1280, 720),
+        Scaffold(
+          body: PedagogicalInfoOverlay(
+            key: const ValueKey('manual_close_test'),
+            info: gastroQuestInfoCards.first,
+            encounterIndex: 1,
+            onContinue: () => clickedContinue = true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.tap(find.text("Continuer l'exploration (+60 XP)"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(clickedContinue, true);
+    });
+
+    testWidgets('All 8 QCM explanations fit completely without scrolling and never auto-dismiss after 15s', (tester) async {
+      for (final q in gastroQuestQuestions) {
+        bool validatedCalled = false;
+        await pumpAtSize(
+          tester,
+          const Size(1280, 720),
+          Scaffold(
+            body: CheckpointQuestionDialog(
+              key: ValueKey('exp_desk_${q.id}'),
+              question: q,
+              checkpointIndex: 1,
+              onAnswerValidated: (_, _) => validatedCalled = true,
+            ),
+          ),
+        );
+        final targetOpt1 = find.textContaining(q.options[q.correctOptionIndex]);
+        await tester.ensureVisible(targetOpt1);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(targetOpt1);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.tap(find.text('Valider ma réponse'));
+        await tester.pump(const Duration(milliseconds: 750));
+        expect(tester.takeException(), isNull, reason: 'Desktop explanation overflow on Q${q.id}');
+        expect(find.text('Comprendre la réponse'), findsOneWidget);
+        expect(find.textContaining(q.explanation, findRichText: true), findsOneWidget);
+        expect(find.text('Poursuivre la mission'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('explanation_phase')),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
+          reason: 'Q${q.id} explanation must not hide content behind a scroll view on desktop',
+        );
+
+        // Wait 15 seconds + press Space -> must stay open!
+        await tester.pump(const Duration(seconds: 15));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(validatedCalled, false, reason: 'Q${q.id} explanation auto-dismissed or closed on Space');
+
+        // Verify mobile landscape (740x340) zero overflow & zero scroll on explanation
+        await pumpAtSize(
+          tester,
+          const Size(740, 340),
+          Scaffold(
+            body: CheckpointQuestionDialog(
+              key: ValueKey('exp_mob_${q.id}'),
+              question: q,
+              checkpointIndex: 2,
+              onAnswerValidated: (_, _) => validatedCalled = true,
+            ),
+          ),
+        );
+        final targetOptDesk = find.textContaining(q.options[q.correctOptionIndex]);
+        await tester.ensureVisible(targetOptDesk);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(targetOptDesk);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.tap(find.text('Valider ma réponse'));
+        await tester.pump(const Duration(milliseconds: 750));
+        expect(tester.takeException(), isNull, reason: 'Mobile landscape explanation overflow on Q${q.id}');
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('explanation_phase')),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
+          reason: 'Q${q.id} explanation must not hide content behind a scroll view on mobile landscape',
+        );
+      }
+    });
+
+    testWidgets('HowToPlay does not auto-advance and PauseScreen exposes working inline audio controls', (tester) async {
+      await pumpAtSize(tester, const Size(1280, 720), const CapsuleWarriorsHowToPlayScreen());
+      expect(find.text('ÉTAPE 1 / 6'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 12));
+      expect(find.text('ÉTAPE 1 / 6'), findsOneWidget);
+
+      final progress = GameProgress();
+      await pumpAtSize(
+        tester,
+        const Size(740, 340),
+        Scaffold(
+          body: CapsuleWarriorsPauseScreen(
+            stageId: 2,
+            score: 850,
+            progress: progress,
+            onResume: () {},
+            onRestart: () {},
+            onQuit: () {},
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('pause_music_toggle')));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(progress.musicEnabled, false);
+      await tester.tap(find.byKey(const Key('pause_sfx_toggle')));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(progress.sfxEnabled, false);
     });
   });
 }

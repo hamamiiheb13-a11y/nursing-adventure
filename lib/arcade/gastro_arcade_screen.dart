@@ -128,6 +128,32 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
   }
 
   void _handleKeyEvent(KeyEvent event) {
+    final bool isGameplayActive = _controller.state == GameState.playing ||
+        _controller.state == GameState.bossFight ||
+        _controller.state == GameState.bossIntro;
+
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.escape ||
+            event.logicalKey == LogicalKeyboardKey.keyP)) {
+      if (isGameplayActive) {
+        _controller.pause();
+      } else if (_controller.state == GameState.paused) {
+        _controller.resume();
+      }
+      return;
+    }
+
+    if (!isGameplayActive) {
+      // Ne laisse aucune touche de tir ou de déplacement interférer avec les écrans éducatifs
+      if (event is KeyUpEvent) {
+        _pressedKeys.remove(event.logicalKey);
+        if (event.logicalKey == LogicalKeyboardKey.space) {
+          _controller.setShooting(false);
+        }
+      }
+      return;
+    }
+
     if (event is KeyDownEvent) {
       _pressedKeys.add(event.logicalKey);
     } else if (event is KeyUpEvent) {
@@ -165,18 +191,6 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
         _pressedKeys.contains(LogicalKeyboardKey.arrowRight);
 
     _controller.updateKeyboardDirection(isUp, isDown, isLeft, isRight);
-
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.escape ||
-            event.logicalKey == LogicalKeyboardKey.keyP)) {
-      if (_controller.state == GameState.playing ||
-          _controller.state == GameState.bossFight ||
-          _controller.state == GameState.bossIntro) {
-        _controller.pause();
-      } else if (_controller.state == GameState.paused) {
-        _controller.resume();
-      }
-    }
   }
 
   void _saveAndExit() {
@@ -313,6 +327,9 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                     playerMaxHearts: _controller.player.maxHearts,
                                     damageMultiplier: _controller.player.knowledgeDamageMultiplier,
                                     onAnswerValidated: (selectedIdx, isCorrect) {
+                                      _pressedKeys.clear();
+                                      _controller.setShooting(false);
+                                      _controller.clearPointerTarget();
                                       _controller.answerCheckpoint(
                                         selectedOptionIndex: selectedIdx,
                                         isCorrect: isCorrect,
@@ -331,6 +348,9 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                     info: _controller.activeInfoCard!,
                                     encounterIndex: _controller.activeInfoCheckpoint?.index ?? 1,
                                     onContinue: () {
+                                      _pressedKeys.clear();
+                                      _controller.setShooting(false);
+                                      _controller.clearPointerTarget();
                                       _controller.completeInfoCard();
                                       StorageService().saveProgress(_controller.progress);
                                       _focusNode.requestFocus();
@@ -425,6 +445,7 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                   child: CapsuleWarriorsPauseScreen(
                                     score: _controller.score,
                                     stageId: _controller.level,
+                                    progress: _controller.progress,
                                     onResume: () {
                                       _controller.resume();
                                       _focusNode.requestFocus();

@@ -2,13 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class CapsuleColors {
-  // Luminous Radiant Oceanic Cerulean Palette (Vibrant, bright, zero near-black surfaces)
-  static const Color deepOcean = Color(0xFF0E4170);
-  static const Color oceanSurface = Color(0xFF165B94);
-  static const Color cardOcean = Color(0xFF1E6FA8);
-  static const Color cardBorder = Color(0x665EEAD4);
+  // Bright Sunlit Oceanic Cerulean Palette (Vibrant, airy, high contrast, zero dark walls)
+  static const Color deepOcean = Color(0xFF125488);
+  static const Color oceanSurface = Color(0xFF1B72AA);
+  static const Color cardOcean = Color(0xFF2386C2);
+  static const Color cardBorder = Color(0x885EEAD4);
 
-  // Bright Clinical Reading Surfaces (High-contrast book-grade readability for Questions & Modals)
+  // Premium Educational Reading Surfaces (Luminous calm ocean-teal & frosted ink)
+  static const Color eduSurfaceTop = Color(0xFF166999);
+  static const Color eduSurfaceMid = Color(0xFF1A7AA6);
+  static const Color eduSurfaceBot = Color(0xFF125E8A);
+  static const Color eduCardBg = Color(0xFF0E4F77);
+  static const Color eduInfoTop = Color(0xFF0F6B74);
+  static const Color eduInfoMid = Color(0xFF147E87);
+  static const Color eduInfoBot = Color(0xFF0D5B66);
+  static const Color eduInfoCard = Color(0xFF0B515C);
+  static const Color termHighlightBg = Color(0x30FDE047);
+  static const Color termHighlightText = Color(0xFFFEF08A);
+
+  // Bright Clinical Reading Surfaces (High-contrast book-grade readability for Modals)
   static const Color frostSurface = Color(0xFFF4F9FF);
   static const Color frostCard = Color(0xFFE6F2FE);
   static const Color inkDark = Color(0xFF0C3154);
@@ -19,10 +31,10 @@ class CapsuleColors {
   static const Color surfaceNavy = oceanSurface;
   static const Color cardNavy = cardOcean;
 
-  // Coherent Vibrant Arcade Palette
+  // Coherent Vibrant Arcade Palette (Restrained glow, harmonious accents)
   static const Color oceanBlue = Color(0xFF0EA5E9);
   static const Color electricBlue = Color(0xFF0284C7);
-  static const Color cyanGlow = Color(0xFF22D3EE);
+  static const Color cyanGlow = Color(0xFF38BDF8);
   static const Color turquoise = Color(0xFF2DD4BF);
   static const Color mintGreen = Color(0xFF34D399);
   static const Color mintGlow = mintGreen;
@@ -36,9 +48,9 @@ class CapsuleColors {
   static const Color amberGold = gold;
 
   // High-Contrast Crisp Typography
-  static const Color textWhite = Color(0xFFF8FBFF);
-  static const Color textSubtle = Color(0xFFD6E7F7);
-  static const Color textMuted = Color(0xFFA6C3DF);
+  static const Color textWhite = Color(0xFFF8FCFF);
+  static const Color textSubtle = Color(0xFFE0F0FC);
+  static const Color textMuted = Color(0xFFB8D6EE);
 }
 
 /// Smooth modern transition between GASTRO QUEST screens

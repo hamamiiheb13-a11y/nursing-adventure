@@ -169,10 +169,14 @@ class _CapsuleWarriorsStageVictoryScreenState
                 padding: EdgeInsets.all(isCompact ? 14 : 20),
                 decoration: BoxDecoration(
                   color: CapsuleColors.oceanSurface.withValues(alpha: 0.96),
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: CapsuleColors.gold, width: 2),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 8)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: CapsuleColors.deepOcean.withValues(alpha: 0.35),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
                   ],
                 ),
                 child: Column(

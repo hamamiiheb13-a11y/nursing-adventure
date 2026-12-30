@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -8,9 +9,10 @@ import '../audio/audio_service.dart';
 import '../models/gastro_quest_content.dart';
 import '../theme/capsule_theme.dart';
 
-/// Fenêtre centrale dédiée aux Informations Pédagogiques intégrées en plein jeu.
-/// Visuellement distincte des QCM : ambiance ambre/émeraude, transparence partielle
-/// préservant la perception de la capsule dans l'estomac, schémas animés et mots-clés surlignés.
+/// Écran éducatif plein cadre dédié aux Informations Pédagogiques intégrées au jeu.
+/// - Affiche 100 % du contenu sans défilement forcé ni texte coupé.
+/// - Ne se ferme JAMAIS automatiquement : le jeu reste en pause jusqu'au clic manuel.
+/// - Protège contre les fermetures accidentelles (aucun raccourci Espace).
 class PedagogicalInfoOverlay extends StatefulWidget {
   final GastroInfoCard info;
   final int encounterIndex;
@@ -34,6 +36,8 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   late final Animation<double> _scaleAnim;
   late final Animation<double> _fadeAnim;
   final AudioService _audio = AudioService();
+  Timer? _dismissGuardTimer;
+  bool _canDismiss = false;
   bool _exiting = false;
 
   @override
@@ -41,32 +45,43 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     super.initState();
     _enterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 620),
     );
-    _scaleAnim = Tween<double>(begin: 0.90, end: 1.0).animate(
-      CurvedAnimation(parent: _enterController, curve: Curves.easeOutBack),
+    _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _enterController,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutBack),
+      ),
     );
     _fadeAnim = CurvedAnimation(
       parent: _enterController,
-      curve: Curves.easeOutCubic,
+      curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
     );
     _enterController.forward();
 
     _diagramController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3200),
+      duration: const Duration(milliseconds: 3600),
     )..repeat();
+
+    // Empêche toute fermeture accidentelle causée par une touche ou un tap résiduel
+    _dismissGuardTimer = Timer(const Duration(milliseconds: 320), () {
+      if (mounted) {
+        _canDismiss = true;
+      }
+    });
   }
 
   @override
   void dispose() {
+    _dismissGuardTimer?.cancel();
     _enterController.dispose();
     _diagramController.dispose();
     super.dispose();
   }
 
   Future<void> _handleContinue() async {
-    if (_exiting) return;
+    if (_exiting || !_canDismiss) return;
     _exiting = true;
     _audio.playClick();
     await _enterController.reverse();
@@ -75,85 +90,115 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     }
   }
 
+  Widget _staggerCard(int index, Widget child) {
+    final start = (0.14 + index * 0.11).clamp(0.0, 0.62);
+    final end = (start + 0.36).clamp(0.0, 1.0);
+    final anim = CurvedAnimation(
+      parent: _enterController,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: anim,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.0, 0.06),
+          end: Offset.zero,
+        ).animate(anim),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final bool isLandscape =
-        media.size.width > media.size.height && media.size.width > 560;
-    final bool isCompact = media.size.height < 450;
+        media.size.width > media.size.height && media.size.width > 540;
+    final bool isCompactH = media.size.height < 430;
+    final bool isVeryCompactH = media.size.height < 365;
+    final bool isWide = media.size.width >= 900;
 
     return CallbackShortcuts(
+      // Espace volontairement non lié afin d'éviter la fermeture quand le joueur tirait
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): _handleContinue,
-        const SingleActivator(LogicalKeyboardKey.space): _handleContinue,
       },
       child: Focus(
         autofocus: true,
         child: FadeTransition(
           opacity: _fadeAnim,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 2.6, sigmaY: 2.6),
+            filter: ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
             child: Container(
-              // Fond translucide léger pour conserver la présence visuelle du milieu gastrique et de la capsule
-              color: const Color(0xFF0A2E4D).withValues(alpha: 0.36),
+              color: const Color(0xFF0E456B).withValues(alpha: 0.56),
               child: SafeArea(
                 child: Center(
                   child: ScaleTransition(
                     scale: _scaleAnim,
                     child: Container(
                       width: isLandscape
-                          ? math.min(media.size.width * 0.84, 720)
-                          : math.min(media.size.width * 0.92, 520),
+                          ? math.min(media.size.width * 0.96, 1200)
+                          : math.min(media.size.width * 0.96, 620),
+                      height: isLandscape
+                          ? math.min(media.size.height * 0.94, 720)
+                          : null,
                       constraints: BoxConstraints(
-                        maxHeight: isLandscape
-                            ? math.min(media.size.height * 0.84, 460)
-                            : math.min(media.size.height * 0.86, 610),
+                        maxHeight: media.size.height * 0.96,
                       ),
                       margin: EdgeInsets.symmetric(
-                        horizontal: isCompact ? 10 : 18,
-                        vertical: isCompact ? 6 : 12,
+                        horizontal: isCompactH ? 8 : 16,
+                        vertical: isCompactH ? 5 : 12,
                       ),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Color(0xFF0F4C5C),
-                            Color(0xFF145E6E),
-                            Color(0xFF0D3D52),
+                            CapsuleColors.eduInfoTop,
+                            CapsuleColors.eduInfoMid,
+                            CapsuleColors.eduInfoBot,
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(isCompactH ? 20 : 26),
                         border: Border.all(
-                          color: const Color(0xFF34D399),
-                          width: 2.2,
+                          color: const Color(0xFF5EEAD4),
+                          width: 2.0,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF34D399).withValues(alpha: 0.28),
+                            color: const Color(0xFF2DD4BF).withValues(alpha: 0.22),
                             blurRadius: 24,
                             spreadRadius: 1,
                           ),
                           BoxShadow(
-                            color: const Color(0xFF07253B).withValues(alpha: 0.45),
-                            blurRadius: 22,
+                            color: const Color(0xFF09364F).withValues(alpha: 0.36),
+                            blurRadius: 26,
                             offset: const Offset(0, 10),
                           ),
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(21),
+                        borderRadius: BorderRadius.circular(isCompactH ? 18 : 24),
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: isLandscape ? MainAxisSize.max : MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildHeader(isCompact),
-                            Flexible(
-                              child: isLandscape
-                                  ? _buildLandscapeBody(isCompact)
-                                  : _buildPortraitBody(isCompact),
-                            ),
-                            _buildFooter(isCompact),
+                            _buildHeader(isCompactH, isVeryCompactH),
+                            if (isLandscape)
+                              Expanded(
+                                child: _buildLandscapeBody(
+                                  isCompactH: isCompactH,
+                                  isVeryCompactH: isVeryCompactH,
+                                  isWide: isWide,
+                                ),
+                              )
+                            else
+                              Flexible(
+                                child: _buildPortraitBody(
+                                  isCompactH: isCompactH,
+                                ),
+                              ),
+                            _buildFooter(isCompactH, isVeryCompactH),
                           ],
                         ),
                       ),
@@ -168,89 +213,284 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     );
   }
 
-  Widget _buildHeader(bool isCompact) {
+  Widget _buildHeader(bool isCompactH, bool isVeryCompactH) {
+    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 14 : 18,
-        vertical: isCompact ? 8 : 11,
+        horizontal: isCompactH || isTightPortrait ? 12 : 22,
+        vertical: isVeryCompactH || isTightPortrait ? 6 : (isCompactH ? 9 : 13),
       ),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF0A3A47), Color(0xFF105563)],
+          colors: [Color(0xFF0C5A64), Color(0xFF137680)],
         ),
         border: Border(
           bottom: BorderSide(
-            color: const Color(0xFF5EEAD4).withValues(alpha: 0.4),
+            color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
           ),
         ),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(7),
+            padding: EdgeInsets.all(isVeryCompactH ? 6 : 9),
             decoration: BoxDecoration(
-              color: const Color(0xFFFBBF24).withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(11),
+              color: const Color(0xFFFBBF24).withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: const Color(0xFFFBBF24).withValues(alpha: 0.7),
+                color: const Color(0xFFFDE047).withValues(alpha: 0.75),
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.menu_book_rounded,
-              color: Color(0xFFFDE047),
-              size: 18,
+              color: const Color(0xFFFEF08A),
+              size: isVeryCompactH ? 16 : 21,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                  spacing: 7,
+                  runSpacing: 3,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'SAVOIR MÉDICAL • À APPRENDRE',
                       style: GoogleFonts.plusJakartaSans(
-                        color: const Color(0xFF5EEAD4),
-                        fontSize: isCompact ? 9.8 : 10.8,
+                        color: const Color(0xFF99F6E4),
+                        fontSize: isVeryCompactH ? 9.5 : 10.8,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.75,
+                        letterSpacing: 0.8,
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFBBF24).withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(7),
+                        color: const Color(0xFFFBBF24).withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: const Color(0xFFFBBF24).withValues(alpha: 0.65),
+                          color: const Color(0xFFFDE047).withValues(alpha: 0.7),
                         ),
                       ),
                       child: Text(
                         widget.info.badgeLabel,
                         style: GoogleFonts.orbitron(
-                          color: const Color(0xFFFDE047),
-                          fontSize: 9.2,
+                          color: const Color(0xFFFEF08A),
+                          fontSize: isVeryCompactH ? 8.8 : 9.6,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
+                    if (!isVeryCompactH && !isTightPortrait)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          widget.info.categoryLabel,
+                          style: GoogleFonts.plusJakartaSans(
+                            color: Colors.white,
+                            fontSize: 9.2,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
                   widget.info.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
-                    fontSize: isCompact ? 14.5 : 16.5,
+                    fontSize: isVeryCompactH || isTightPortrait ? 13.8 : (isCompactH ? 16.0 : 20.0),
                     fontWeight: FontWeight.w900,
+                    height: 1.15,
                   ),
+                ),
+              ],
+            ),
+          ),
+          if (MediaQuery.of(context).size.width >= 520) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactH ? 8 : 11,
+                vertical: isVeryCompactH ? 4 : 6,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFF99F6E4).withValues(alpha: 0.6),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.pause_circle_rounded,
+                    color: Color(0xFF99F6E4),
+                    size: 14,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    isCompactH ? 'PAUSE' : 'JEU EN PAUSE',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: Colors.white,
+                      fontSize: isVeryCompactH ? 9.0 : 10.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLandscapeBody({
+    required bool isCompactH,
+    required bool isVeryCompactH,
+    required bool isWide,
+  }) {
+    final padH = isCompactH ? 12.0 : 20.0;
+    final padV = isVeryCompactH ? 7.0 : (isCompactH ? 10.0 : 16.0);
+    final points = widget.info.structuredPoints;
+    final useTwoColPoints = isWide && points.length >= 3;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padH, padV, padH, isVeryCompactH ? 4 : 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Colonne Gauche : Schéma médical animé + introduction contextuelle
+          Expanded(
+            flex: isVeryCompactH ? 25 : (isWide ? 31 : 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _staggerCard(0, _buildSchemaPanel(isCompactH, isVeryCompactH)),
+                ),
+                if (!isVeryCompactH) ...[
+                  SizedBox(height: isCompactH ? 7 : 12),
+                  _staggerCard(
+                    1,
+                    _buildLeadSummaryCard(isCompactH, isVeryCompactH),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(width: isCompactH ? 10 : 18),
+
+          // Colonne Droite : Toutes les cartes d'information + À retenir (100 % visibles sans scroll)
+          Expanded(
+            flex: isVeryCompactH ? 75 : (isWide ? 69 : 70),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isVeryCompactH) ...[
+                  _staggerCard(1, _buildLeadSummaryCard(isCompactH, isVeryCompactH)),
+                  const SizedBox(height: 5),
+                ],
+                Expanded(
+                  child: useTwoColPoints
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _staggerCard(
+                                      2,
+                                      _buildPointCard(
+                                        points[0],
+                                        index: 0,
+                                        isCompactH: isCompactH,
+                                        isVeryCompactH: isVeryCompactH,
+                                        fillHeight: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _staggerCard(
+                                      3,
+                                      _buildPointCard(
+                                        points[1],
+                                        index: 1,
+                                        isCompactH: isCompactH,
+                                        isVeryCompactH: isVeryCompactH,
+                                        fillHeight: true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ...List.generate(points.length - 2, (offset) {
+                              final idx = offset + 2;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _staggerCard(
+                                  idx + 2,
+                                  _buildPointCard(
+                                    points[idx],
+                                    index: idx,
+                                    isCompactH: isCompactH,
+                                    isVeryCompactH: isVeryCompactH,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(points.length, (idx) {
+                            return Flexible(
+                              fit: FlexFit.loose,
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: idx < points.length - 1
+                                      ? (isVeryCompactH ? 4.5 : (isCompactH ? 6.5 : 10.0))
+                                      : 0,
+                                ),
+                                child: _staggerCard(
+                                  idx + 2,
+                                  _buildPointCard(
+                                    points[idx],
+                                    index: idx,
+                                    isCompactH: isCompactH,
+                                    isVeryCompactH: isVeryCompactH,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                ),
+                SizedBox(height: isVeryCompactH ? 5 : (isCompactH ? 7 : 12)),
+                _staggerCard(
+                  points.length + 2,
+                  _buildTakeawayCard(isCompactH, isVeryCompactH),
                 ),
               ],
             ),
@@ -260,238 +500,405 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     );
   }
 
-  Widget _buildLandscapeBody(bool isCompact) {
+  Widget _buildPortraitBody({required bool isCompactH}) {
+    final points = widget.info.structuredPoints;
+    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        isCompact ? 12 : 16,
-        isCompact ? 10 : 12,
-        isCompact ? 12 : 16,
-        isCompact ? 6 : 8,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Colonne Gauche (34%) : Schéma médical animé dédié
-          Expanded(
-            flex: 34,
-            child: _buildSchemaPanel(isCompact),
-          ),
-          SizedBox(width: isCompact ? 10 : 14),
-          // Colonne Droite (66%) : Texte structuré avec mots-clés lumineux
-          Expanded(
-            flex: 66,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(right: 4),
-              child: _buildStructuredKnowledgeColumn(isCompact),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPortraitBody(bool isCompact) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(14, 12, 14, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 118,
-            child: _buildSchemaPanel(isCompact),
-          ),
-          const SizedBox(height: 10),
-          _buildStructuredKnowledgeColumn(isCompact),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSchemaPanel(bool isCompact) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A3242),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFF2DD4BF).withValues(alpha: 0.45),
-        ),
+        isTightPortrait ? 11 : 14,
+        isTightPortrait ? 7 : 12,
+        isTightPortrait ? 11 : 14,
+        isTightPortrait ? 5 : 8,
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.info.categoryLabel,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.plusJakartaSans(
-              color: const Color(0xFF99F6E4),
-              fontSize: 9.5,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: AnimatedBuilder(
-              animation: _diagramController,
-              builder: (context, _) {
-                return CustomPaint(
-                  painter: _AnimatedInfoDiagramPainter(
-                    diagramType: widget.info.diagramType,
-                    t: _diagramController.value,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStructuredKnowledgeColumn(bool isCompact) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          widget.info.leadSummary,
-          style: GoogleFonts.inter(
-            color: const Color(0xFFE0F2FE),
-            fontSize: isCompact ? 12.2 : 13.4,
-            fontWeight: FontWeight.w600,
-            height: 1.38,
-          ),
-        ),
-        SizedBox(height: isCompact ? 7 : 10),
-        ...widget.info.structuredPoints.map(
-          (segments) => Container(
-            margin: EdgeInsets.only(bottom: isCompact ? 6 : 8),
-            padding: EdgeInsets.symmetric(
-              horizontal: isCompact ? 10 : 12,
-              vertical: isCompact ? 7 : 9,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0C3A4C),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFF5EEAD4).withValues(alpha: 0.25),
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    color: Color(0xFF34D399),
-                    size: 14,
+          if (isTightPortrait)
+            _staggerCard(
+              0,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                decoration: BoxDecoration(
+                  color: CapsuleColors.eduInfoCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: RichText(
-                    text: TextSpan(
-                      style: GoogleFonts.inter(
-                        color: CapsuleColors.textWhite,
-                        fontSize: isCompact ? 12.0 : 13.2,
-                        height: 1.36,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      children: segments
-                          .map(
-                            (seg) => TextSpan(
-                              text: seg.text,
-                              style: seg.highlight
-                                  ? GoogleFonts.plusJakartaSans(
-                                      color: const Color(0xFFFDE047),
-                                      fontWeight: FontWeight.w900,
-                                      backgroundColor:
-                                          const Color(0xFFFBBF24).withValues(alpha: 0.14),
-                                    )
-                                  : null,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 60,
+                      height: 54,
+                      child: AnimatedBuilder(
+                        animation: _diagramController,
+                        builder: (context, _) {
+                          return CustomPaint(
+                            painter: _AnimatedInfoDiagramPainter(
+                              diagramType: widget.info.diagramType,
+                              t: _diagramController.value,
                             ),
-                          )
-                          .toList(),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        widget.info.leadSummary,
+                        style: GoogleFonts.inter(
+                          color: const Color(0xFFECFEFF),
+                          fontSize: 10.6,
+                          fontWeight: FontWeight.w600,
+                          height: 1.20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            _staggerCard(
+              0,
+              SizedBox(
+                height: 82,
+                child: _buildSchemaPanel(true, false, horizontalBanner: true),
+              ),
+            ),
+            const SizedBox(height: 9),
+            _staggerCard(1, _buildLeadSummaryCard(false, false)),
+          ],
+          SizedBox(height: isTightPortrait ? 5 : 9),
+          ...List.generate(points.length, (idx) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: isTightPortrait ? 4.5 : 7),
+              child: _staggerCard(
+                idx + 2,
+                _buildPointCard(
+                  points[idx],
+                  index: idx,
+                  isCompactH: isTightPortrait,
+                  isVeryCompactH: isTightPortrait,
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 2),
+          _staggerCard(
+            points.length + 2,
+            _buildTakeawayCard(isTightPortrait, isTightPortrait),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSchemaPanel(
+    bool isCompactH,
+    bool isVeryCompactH, {
+    bool horizontalBanner = false,
+  }) {
+    return Container(
+      padding: EdgeInsets.all(isVeryCompactH ? 7 : 12),
+      decoration: BoxDecoration(
+        color: CapsuleColors.eduInfoCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: const Color(0xFF5EEAD4).withValues(alpha: 0.48),
+          width: 1.4,
+        ),
+      ),
+      child: horizontalBanner
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 96,
+                  child: AnimatedBuilder(
+                    animation: _diagramController,
+                    builder: (context, _) {
+                      return CustomPaint(
+                        size: const Size(96, 62),
+                        painter: _AnimatedInfoDiagramPainter(
+                          diagramType: widget.info.diagramType,
+                          t: _diagramController.value,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.info.categoryLabel,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFF99F6E4),
+                      fontSize: 11.2,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
                     ),
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-        Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: 11,
-            vertical: isCompact ? 6 : 8,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF10594E),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0xFF34D399).withValues(alpha: 0.65),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.lightbulb_rounded,
-                color: Color(0xFFFDE047),
-                size: 16,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  widget.info.keyTakeaway,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.info.categoryLabel,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
-                    color: const Color(0xFFECFDF5),
-                    fontSize: isCompact ? 11.4 : 12.4,
-                    fontWeight: FontWeight.w800,
-                    height: 1.32,
+                    color: const Color(0xFF99F6E4),
+                    fontSize: isVeryCompactH ? 8.8 : 10.6,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.65,
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ],
+                SizedBox(height: isVeryCompactH ? 4 : 8),
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: _diagramController,
+                    builder: (context, _) {
+                      return CustomPaint(
+                        painter: _AnimatedInfoDiagramPainter(
+                          diagramType: widget.info.diagramType,
+                          t: _diagramController.value,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
-  Widget _buildFooter(bool isCompact) {
+  Widget _buildLeadSummaryCard(bool isCompactH, bool isVeryCompactH) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isVeryCompactH ? 9 : 13,
+        vertical: isVeryCompactH ? 5 : (isCompactH ? 7 : 12),
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFF99F6E4).withValues(alpha: 0.35),
+        ),
+      ),
+      child: Text(
+        widget.info.leadSummary,
+        style: GoogleFonts.inter(
+          color: const Color(0xFFECFEFF),
+          fontSize: isVeryCompactH ? 10.8 : (isCompactH ? 11.8 : 13.8),
+          fontWeight: FontWeight.w600,
+          height: isVeryCompactH ? 1.24 : 1.38,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPointCard(
+    List<GastroInfoSegment> segments, {
+    required int index,
+    required bool isCompactH,
+    required bool isVeryCompactH,
+    bool fillHeight = false,
+  }) {
+    final badgeColors = [
+      const Color(0xFF34D399),
+      const Color(0xFF38BDF8),
+      const Color(0xFFFBBF24),
+    ];
+    final accent = badgeColors[index % badgeColors.length];
+
+    final cardContent = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isVeryCompactH ? 9 : (isCompactH ? 11 : 15),
+        vertical: isVeryCompactH ? 5.5 : (isCompactH ? 7.5 : 13),
+      ),
+      decoration: BoxDecoration(
+        color: CapsuleColors.eduInfoCard,
+        borderRadius: BorderRadius.circular(isVeryCompactH ? 11 : 15),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.45),
+          width: 1.3,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: fillHeight ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: isVeryCompactH ? 20 : (isCompactH ? 22 : 26),
+            height: isVeryCompactH ? 20 : (isCompactH ? 22 : 26),
+            margin: const EdgeInsets.only(top: 1),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: accent.withValues(alpha: 0.7)),
+            ),
+            child: Center(
+              child: Text(
+                '${index + 1}',
+                style: GoogleFonts.orbitron(
+                  color: accent,
+                  fontSize: isVeryCompactH ? 9.5 : 11.2,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: isVeryCompactH ? 8 : 11),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                style: GoogleFonts.inter(
+                  color: CapsuleColors.textWhite,
+                  fontSize: isVeryCompactH ? 11.0 : (isCompactH ? 12.2 : 14.5),
+                  height: isVeryCompactH ? 1.24 : 1.38,
+                  fontWeight: FontWeight.w500,
+                ),
+                children: segments
+                    .map(
+                      (seg) => TextSpan(
+                        text: seg.text,
+                        style: seg.highlight
+                            ? GoogleFonts.plusJakartaSans(
+                                color: CapsuleColors.termHighlightText,
+                                fontWeight: FontWeight.w900,
+                                backgroundColor: CapsuleColors.termHighlightBg,
+                              )
+                            : null,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return cardContent;
+  }
+
+  Widget _buildTakeawayCard(bool isCompactH, bool isVeryCompactH) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isVeryCompactH ? 10 : 14,
+        vertical: isVeryCompactH ? 5.5 : (isCompactH ? 7.5 : 12),
+      ),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0E685B), Color(0xFF127A66)],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFF6EE7B7),
+          width: 1.6,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFDE047).withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(
+              Icons.lightbulb_rounded,
+              color: const Color(0xFFFEF08A),
+              size: isVeryCompactH ? 15 : 19,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              widget.info.keyTakeaway,
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFFECFDF5),
+                fontSize: isVeryCompactH ? 10.8 : (isCompactH ? 12.0 : 13.8),
+                fontWeight: FontWeight.w800,
+                height: isVeryCompactH ? 1.24 : 1.34,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFooter(bool isCompactH, bool isVeryCompactH) {
+    final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
+    final bool isWideFooter = MediaQuery.of(context).size.width >= 680 && !isCompactH;
     return Container(
       padding: EdgeInsets.fromLTRB(
-        isCompact ? 12 : 16,
-        isCompact ? 6 : 8,
-        isCompact ? 12 : 16,
-        isCompact ? 10 : 14,
+        isCompactH || isTightPortrait ? 11 : 20,
+        isVeryCompactH || isTightPortrait ? 4 : 8,
+        isCompactH || isTightPortrait ? 11 : 20,
+        isVeryCompactH || isTightPortrait ? 6 : (isCompactH ? 9 : 14),
       ),
-      child: SizedBox(
-        height: isCompact ? 40 : 48,
-        child: ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF34D399),
-            foregroundColor: CapsuleColors.inkDark,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            elevation: 3,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B4E58).withValues(alpha: 0.55),
+        border: Border(
+          top: BorderSide(
+            color: const Color(0xFF5EEAD4).withValues(alpha: 0.28),
           ),
-          icon: const Icon(Icons.explore_rounded, size: 20),
-          label: Text(
-            'Continuer l\'exploration (+60 XP)',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: isCompact ? 13 : 14.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          onPressed: _handleContinue,
         ),
+      ),
+      child: Row(
+        children: [
+          if (isWideFooter) ...[
+            Expanded(
+              child: Text(
+                'La mission reprend uniquement lorsque vous cliquez sur le bouton.',
+                style: GoogleFonts.inter(
+                  color: const Color(0xFFCCFBF1),
+                  fontSize: 11.8,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            flex: isWideFooter ? 0 : 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: isWideFooter ? 260 : 0),
+              child: SizedBox(
+                height: isVeryCompactH || isTightPortrait ? 38 : (isCompactH ? 42 : 50),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF34D399),
+                    foregroundColor: CapsuleColors.inkDark,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 3,
+                    padding: EdgeInsets.symmetric(horizontal: isWideFooter ? 22 : 14),
+                  ),
+                  icon: Icon(Icons.explore_rounded, size: isVeryCompactH ? 18 : 21),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Continuer l\'exploration (+60 XP)',
+                      maxLines: 1,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: isVeryCompactH ? 12.6 : (isCompactH ? 13.5 : 15.0),
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  onPressed: _handleContinue,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

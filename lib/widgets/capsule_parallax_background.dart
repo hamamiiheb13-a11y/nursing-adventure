@@ -95,10 +95,10 @@ class _StomachCosmicPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color(0xFF0E4170),
-          Color(0xFF155B94),
-          Color(0xFF1A78A3),
-          Color(0xFF135289),
+          Color(0xFF125488),
+          Color(0xFF1B72AA),
+          Color(0xFF228FB8),
+          Color(0xFF16679C),
         ],
         stops: [0.0, 0.35, 0.72, 1.0],
       ).createShader(bgRect);
@@ -135,7 +135,7 @@ class _StomachCosmicPainter extends CustomPainter {
     // 3. Light Buoyant Bio-particles (sparse and clean)
     final rand = math.Random(42);
     final particlePaint = Paint()..style = PaintingStyle.fill;
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 18; i++) {
       final seedX = rand.nextDouble();
       final seedY = rand.nextDouble();
       final speed = 0.05 + rand.nextDouble() * 0.12;
@@ -154,7 +154,7 @@ class _StomachCosmicPainter extends CustomPainter {
     final bubblePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
-    for (int b = 0; b < 14; b++) {
+    for (int b = 0; b < 11; b++) {
       final bSeedX = rand.nextDouble();
       final bSeedY = rand.nextDouble();
       final bRadius = 5.0 + rand.nextDouble() * 12.0;
@@ -172,7 +172,7 @@ class _StomachCosmicPainter extends CustomPainter {
     }
 
     // 5. Soft Coral Biological Cells drifting gently
-    for (int c = 0; c < 8; c++) {
+    for (int c = 0; c < 6; c++) {
       final cSeedX = rand.nextDouble();
       final cSeedY = rand.nextDouble();
       final depth = 0.35 + rand.nextDouble() * 0.55;
@@ -434,44 +434,47 @@ class _StomachCosmicPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: Offset.zero, radius: 46)),
     );
 
-    // Body Gradient
+    // Body Gradient (Pearlescent medical ceramic shell)
     final bodyPaint = Paint()
       ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
         colors: [
-          Color(0xFFF4F8FC),
-          Color(0xFFD8E6F3),
-          Color(0xFF8AA8C5),
+          Color(0xFFFFFFFF),
+          Color(0xFFE7F5FF),
+          Color(0xFF9ED2EC),
         ],
       ).createShader(bodyRect);
     canvas.drawRRect(rrect, bodyPaint);
 
-    // Medical Front Shell (Cyan / Turquoise Glow)
-    final frontClip = Path()..addRect(const Rect.fromLTWH(0, -22, 36, 44));
+    // Medical Front Shell (Vibrant ocean-turquoise anodized nose)
+    final frontClip = Path()..addRect(const Rect.fromLTWH(2, -22, 34, 44));
     canvas.save();
     canvas.clipPath(frontClip);
     canvas.drawRRect(
       rrect,
       Paint()
         ..shader = const LinearGradient(
-          colors: [CapsuleColors.cyanGlow, Color(0xFF0E7490)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF67E8F9), Color(0xFF0EA5E9), Color(0xFF0E7490)],
         ).createShader(bodyRect),
     );
     canvas.restore();
 
-    // Central luminous medical divider collar + glowing core window
+    // Central luminous medical divider collar + delicate white medical cross
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(-3, -20, 6, 40), const Radius.circular(3)),
-      Paint()..color = CapsuleColors.turquoise,
+      RRect.fromRectAndRadius(const Rect.fromLTWH(-2, -20, 6.5, 40), const Radius.circular(3.2)),
+      Paint()..color = const Color(0xFF2DD4BF),
     );
-    canvas.drawCircle(
-      const Offset(-16, 0),
-      6.5,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Colors.white, CapsuleColors.cyanGlow, CapsuleColors.deepOcean],
-        ).createShader(Rect.fromCircle(center: const Offset(-16, 0), radius: 6.5)),
+    final crossPaint = Paint()..color = const Color(0xFF0D9488);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(-18, -2.1, 10, 4.2), const Radius.circular(1.4)),
+      crossPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(-15.1, -5, 4.2, 10), const Radius.circular(1.4)),
+      crossPaint,
     );
 
     // Glossy specular top highlight

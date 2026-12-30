@@ -28,31 +28,31 @@ class StageBackgroundTheme {
     switch (stageId) {
       case 1: // Stage 1: Cardia Gastrique — Rose muqueuse nacré & fluide lagon clair
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF1A4B70),
-          midLumenBg: Color(0xFF286C91),
-          vesselColor: Color(0xFFE56B83),
+          topSkyBg: Color(0xFF1F638F),
+          midLumenBg: Color(0xFF3387B0),
+          vesselColor: Color(0xFFE57A90),
           cellColor: Color(0xFFFB7185),
-          wallColor: Color(0xFF2A7FA1),
+          wallColor: Color(0xFF2D93B8),
           villiColor: Color(0xFFFDA4AF),
           bubbleColor: Color(0xFFBAE6FD),
           particleGlow: Color(0xFFFDE68A),
         );
       case 2: // Stage 2: Fundus Aquatique — Turquoise marin & reflets abricot gastriques
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF174E6E),
-          midLumenBg: Color(0xFF216D8F),
-          vesselColor: Color(0xFF0E88A4),
+          topSkyBg: Color(0xFF1C678A),
+          midLumenBg: Color(0xFF2A88AB),
+          vesselColor: Color(0xFF149CB8),
           cellColor: Color(0xFF38BDF8),
-          wallColor: Color(0xFF0F829E),
+          wallColor: Color(0xFF149AB5),
           villiColor: Color(0xFFFDBA74),
           bubbleColor: Color(0xFFFED7AA),
           particleGlow: Color(0xFF7DD3FC),
         );
       case 3: // Stage 3: Corps Gastrique — Eau cristalline menthe & corail doux
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF115259),
-          midLumenBg: Color(0xFF1A777F),
-          vesselColor: Color(0xFF0F857D),
+          topSkyBg: Color(0xFF166D75),
+          midLumenBg: Color(0xFF23949A),
+          vesselColor: Color(0xFF149F96),
           cellColor: Color(0xFF2DD4BF),
           wallColor: Color(0xFF14B8A6),
           villiColor: Color(0xFF99F6E4),
@@ -61,47 +61,47 @@ class StageBackgroundTheme {
         );
       case 4: // Stage 4: Antre Pylorique — Azur lumineux & lagon émeraude
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF13487A),
-          midLumenBg: Color(0xFF2067A8),
-          vesselColor: Color(0xFF0284C7),
+          topSkyBg: Color(0xFF186099),
+          midLumenBg: Color(0xFF2980C4),
+          vesselColor: Color(0xFF0EA5E9),
           cellColor: Color(0xFF38BDF8),
-          wallColor: Color(0xFF0EA5E9),
+          wallColor: Color(0xFF1BA9E8),
           villiColor: Color(0xFF6EE7B7),
-          bubbleColor: Color(0xFF7DD3FC),
+          bubbleColor: Color(0xFFBAE6FD),
           particleGlow: Color(0xFFA7F3D0),
         );
       case 5: // Stage 5: Flux Duodénal — Lavande aquatique & rose digestif
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF2B3573),
-          midLumenBg: Color(0xFF4249A3),
-          vesselColor: Color(0xFF6D3FE0),
+          topSkyBg: Color(0xFF3B4994),
+          midLumenBg: Color(0xFF545FC2),
+          vesselColor: Color(0xFF7C56E8),
           cellColor: Color(0xFFA78BFA),
-          wallColor: Color(0xFF7C5CF6),
+          wallColor: Color(0xFF8B6EF7),
           villiColor: Color(0xFFFB7185),
           bubbleColor: Color(0xFFFBCFE8),
           particleGlow: Color(0xFFC4B5FD),
         );
       case 6: // Stage 6: Bassin Colique — Bleu cobalt marin & or doux
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF144278),
-          midLumenBg: Color(0xFF1F60A6),
-          vesselColor: Color(0xFF2563EB),
+          topSkyBg: Color(0xFF1A5A9E),
+          midLumenBg: Color(0xFF2978C4),
+          vesselColor: Color(0xFF3B82F6),
           cellColor: Color(0xFF60A5FA),
-          wallColor: Color(0xFF3B82F6),
+          wallColor: Color(0xFF4590F5),
           villiColor: Color(0xFFFCD34D),
-          bubbleColor: Color(0xFF93C5FD),
+          bubbleColor: Color(0xFFBFDBFE),
           particleGlow: Color(0xFFFDE047),
         );
       case 7: // Stage 7: Sanctuaire Digestif — Turquoise radieux & lumière ambrée
       default:
         return const StageBackgroundTheme(
-          topSkyBg: Color(0xFF124D66),
-          midLumenBg: Color(0xFF1C708C),
-          vesselColor: Color(0xFF0E88A4),
+          topSkyBg: Color(0xFF176682),
+          midLumenBg: Color(0xFF238DA8),
+          vesselColor: Color(0xFF149EB8),
           cellColor: Color(0xFF22D3EE),
-          wallColor: Color(0xFF06B6D4),
+          wallColor: Color(0xFF15C2DC),
           villiColor: Color(0xFFFBBF24),
-          bubbleColor: Color(0xFF67E8F9),
+          bubbleColor: Color(0xFFBAE6FD),
           particleGlow: Color(0xFFFEF08A),
         );
     }
@@ -110,11 +110,11 @@ class StageBackgroundTheme {
   /// Dedicated Golden-Sapphire palette for the Special Revision Stage after Stage 7
   factory StageBackgroundTheme.forRevision() {
     return const StageBackgroundTheme(
-      topSkyBg: Color(0xFF103766),
-      midLumenBg: Color(0xFF1A5A96),
+      topSkyBg: Color(0xFF18518A),
+      midLumenBg: Color(0xFF2372B5),
       vesselColor: Color(0xFFFBBF24),
       cellColor: Color(0xFF5EEAD4),
-      wallColor: Color(0xFFD97706),
+      wallColor: Color(0xFFE08A1A),
       villiColor: Color(0xFFFDE047),
       bubbleColor: Color(0xFFBAE6FD),
       particleGlow: Color(0xFFFBBF24),

@@ -42,12 +42,15 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
   int? _selectedIndex;
   bool _isValidated = false;
+  bool _canContinue = false;
+  Timer? _dismissGuardTimer;
   int _secondsRemaining = _comfortSecondsTotal;
   Timer? _comfortTimer;
 
   late final AnimationController _enterController;
   late final Animation<double> _scaleAnim;
   late final Animation<double> _fadeAnim;
+  late final AnimationController _explanationEnterController;
   late final AnimationController _celebrationController;
 
   final AudioService _audio = AudioService();
@@ -60,11 +63,16 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
       vsync: this,
       duration: const Duration(milliseconds: 420),
     );
-    _scaleAnim = Tween<double>(begin: 0.90, end: 1.0).animate(
+    _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
       CurvedAnimation(parent: _enterController, curve: Curves.easeOutBack),
     );
     _fadeAnim = CurvedAnimation(parent: _enterController, curve: Curves.easeOutCubic);
     _enterController.forward();
+
+    _explanationEnterController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 660),
+    );
 
     _celebrationController = AnimationController(
       vsync: this,
@@ -95,8 +103,11 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.question.id != widget.question.id ||
         oldWidget.checkpointIndex != widget.checkpointIndex) {
+      _dismissGuardTimer?.cancel();
       _selectedIndex = null;
       _isValidated = false;
+      _canContinue = false;
+      _explanationEnterController.reset();
       _celebrationController.reset();
       _enterController.forward(from: 0.0);
       _startComfortTimer();
@@ -106,7 +117,9 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
   @override
   void dispose() {
     _comfortTimer?.cancel();
+    _dismissGuardTimer?.cancel();
     _enterController.dispose();
+    _explanationEnterController.dispose();
     _celebrationController.dispose();
     super.dispose();
   }
@@ -114,6 +127,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
   void _onValidate() {
     if (_selectedIndex == null || _isValidated) return;
     _comfortTimer?.cancel();
+    _dismissGuardTimer?.cancel();
     final bool isCorrect = _selectedIndex == widget.question.correctOptionIndex;
     if (isCorrect) {
       _audio.playCorrect();
@@ -125,6 +139,13 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
     setState(() {
       _isValidated = true;
+      _canContinue = false;
+    });
+    _explanationEnterController.forward(from: 0.0);
+    _dismissGuardTimer = Timer(const Duration(milliseconds: 280), () {
+      if (mounted) {
+        _canContinue = true;
+      }
     });
   }
 
@@ -135,7 +156,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
   }
 
   void _onContinue() {
-    if (_selectedIndex == null) return;
+    if (_selectedIndex == null || !_canContinue) return;
     _audio.playClick();
     final bool isCorrect = _selectedIndex == widget.question.correctOptionIndex;
     widget.onAnswerValidated(_selectedIndex!, isCorrect);
@@ -150,6 +171,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final bool isLandscape =
         media.size.width > media.size.height && media.size.width > 560;
     final bool isCompact = media.size.height < 440;
+    final bool isVeryCompactH = media.size.height < 365;
 
     final Color frameBorder = _isValidated
         ? (isCorrect ? CapsuleColors.mintGreen : CapsuleColors.coral)
@@ -183,37 +205,49 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                   child: ScaleTransition(
                     scale: _scaleAnim,
                     child: Container(
-                      width: isLandscape
-                          ? math.min(media.size.width * 0.96, 980)
-                          : math.min(media.size.width * 0.96, 600),
+                      width: _isValidated
+                          ? (isLandscape
+                              ? math.min(media.size.width * 0.96, 1220)
+                              : math.min(media.size.width * 0.96, 620))
+                          : (isLandscape
+                              ? math.min(media.size.width * 0.96, 1020)
+                              : math.min(media.size.width * 0.96, 600)),
+                      height: (_isValidated && isLandscape)
+                          ? math.min(
+                              media.size.height * (isVeryCompactH ? 0.975 : 0.95),
+                              740,
+                            )
+                          : null,
                       constraints: BoxConstraints(
-                        maxHeight: isLandscape
-                            ? math.min(media.size.height * 0.94, 590)
-                            : media.size.height * 0.92,
+                        maxHeight: _isValidated
+                            ? media.size.height * (isVeryCompactH ? 0.985 : 0.96)
+                            : (isLandscape
+                                ? math.min(media.size.height * 0.94, 620)
+                                : media.size.height * 0.93),
                       ),
                       margin: EdgeInsets.symmetric(
-                        horizontal: isCompact ? 10 : 18,
-                        vertical: isCompact ? 5 : 12,
+                        horizontal: isCompact ? 8 : 16,
+                        vertical: isVeryCompactH ? 2 : (isCompact ? 4 : 10),
                       ),
                       decoration: BoxDecoration(
-                        // Palette océanique bioluminescente intégrée au jeu (aucun fond blanc)
+                        // Palette océanique lumineuse et reposante intégrée au jeu
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: widget.isRevisionMode
                               ? const [
-                                  Color(0xFF103F70),
-                                  Color(0xFF1A578F),
-                                  Color(0xFF113966),
+                                  Color(0xFF15578D),
+                                  Color(0xFF1E6FA8),
+                                  Color(0xFF134B7A),
                                 ]
                               : const [
-                                  Color(0xFF10497A),
-                                  Color(0xFF155B94),
-                                  Color(0xFF0E4170),
+                                  CapsuleColors.eduSurfaceTop,
+                                  CapsuleColors.eduSurfaceMid,
+                                  CapsuleColors.eduSurfaceBot,
                                 ],
                         ),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: frameBorder, width: 2.4),
+                        borderRadius: BorderRadius.circular(isCompact ? 20 : 26),
+                        border: Border.all(color: frameBorder, width: 2.2),
                         boxShadow: [
                           BoxShadow(
                             color: frameBorder.withValues(alpha: 0.34),
@@ -520,39 +554,42 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final String bonusLabel = isCorrect
         ? '+100 XP • +30% Puissance d\'arme'
         : '+35 XP • Progression conservée';
+    final media = MediaQuery.of(context);
+    final bool isVeryCompactH = media.size.height < 365;
+    final bool isWide = media.size.width >= 760;
 
-    // En-tête lumineux avec titre clair « Comprendre la réponse » + animation célébration
+    // En-tête lumineux avec titre clair « Comprendre la réponse » + badge pause + célébration
     final headerBanner = Stack(
       children: [
         Container(
           padding: EdgeInsets.symmetric(
-            horizontal: isCompact ? 14 : 20,
-            vertical: isCompact ? 10 : 13,
+            horizontal: isCompact ? 12 : 22,
+            vertical: isVeryCompactH ? 2 : (isCompact ? 8 : 13),
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: isCorrect
-                  ? const [Color(0xFF0D7A6E), Color(0xFF10B981)]
-                  : const [Color(0xFF0B365C), CapsuleColors.oceanSurface],
+                  ? const [Color(0xFF0F8578), Color(0xFF14B88A)]
+                  : const [Color(0xFF145E96), CapsuleColors.oceanSurface],
             ),
             border: Border(
               bottom: BorderSide(
-                color: resultColor.withValues(alpha: 0.45),
+                color: resultColor.withValues(alpha: 0.50),
               ),
             ),
           ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(isVeryCompactH ? 5 : 8),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: Colors.white.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   isCorrect ? Icons.celebration_rounded : Icons.menu_book_rounded,
                   color: Colors.white,
-                  size: 20,
+                  size: isVeryCompactH ? 16 : 20,
                 ),
               ),
               const SizedBox(width: 11),
@@ -565,7 +602,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                       'Comprendre la réponse',
                       style: GoogleFonts.plusJakartaSans(
                         color: Colors.white,
-                        fontSize: isCompact ? 15.5 : 18.0,
+                        fontSize: isVeryCompactH ? 14.2 : (isCompact ? 15.5 : 19.0),
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -574,8 +611,8 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
-                        color: Colors.white.withValues(alpha: 0.90),
-                        fontSize: isCompact ? 10.8 : 11.8,
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: isVeryCompactH ? 9.8 : (isCompact ? 10.6 : 12.0),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -583,18 +620,40 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                 ),
               ),
               const SizedBox(width: 8),
+              if (isWide) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.pause_circle_rounded, color: Colors.white, size: 14),
+                      const SizedBox(width: 5),
+                      Text(
+                        'JEU EN PAUSE',
+                        style: GoogleFonts.plusJakartaSans(
+                          color: Colors.white,
+                          fontSize: 9.8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isVeryCompactH ? 9 : 12,
+                  vertical: isVeryCompactH ? 4 : 6,
+                ),
                 decoration: BoxDecoration(
                   color: CapsuleColors.deepOcean,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: resultColor, width: 1.4),
-                  boxShadow: [
-                    BoxShadow(
-                      color: resultColor.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                    ),
-                  ],
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -604,14 +663,14 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                           ? Icons.check_circle_rounded
                           : Icons.info_rounded,
                       color: resultColor,
-                      size: 17,
+                      size: isVeryCompactH ? 14 : 17,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       resultLabel,
                       style: GoogleFonts.plusJakartaSans(
                         color: resultColor,
-                        fontSize: isCompact ? 11.8 : 12.8,
+                        fontSize: isVeryCompactH ? 10.4 : (isCompact ? 11.4 : 12.6),
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -645,16 +704,19 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
     final exactAnswerBox = Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 12 : 15,
-        vertical: isCompact ? 9 : 12,
+        horizontal: isVeryCompactH ? 8 : (isCompact ? 11 : 14),
+        vertical: isVeryCompactH ? 3 : (isCompact ? 8 : 11),
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B4F4A),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0D645B), Color(0xFF0F766E)],
+        ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: CapsuleColors.mintGreen, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (!isCorrect && chosenText.isNotEmpty) ...[
             Row(
@@ -662,23 +724,24 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
               children: [
                 const Icon(
                   Icons.close_rounded,
-                  color: CapsuleColors.coral,
-                  size: 17,
+                  color: Color(0xFFFDA4AF),
+                  size: 13,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     'Votre choix : $chosenText',
                     style: GoogleFonts.inter(
                       color: const Color(0xFFFFE4E6),
-                      fontSize: isCompact ? 12.2 : 13.0,
+                      fontSize: isVeryCompactH ? 8.6 : (isCompact ? 11.2 : 12.2),
                       fontWeight: FontWeight.w600,
+                      height: isVeryCompactH ? 1.08 : 1.24,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: isVeryCompactH ? 1.5 : 6),
           ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -688,10 +751,10 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                 child: Icon(
                   Icons.verified_rounded,
                   color: CapsuleColors.mintGreen,
-                  size: 19,
+                  size: 17,
                 ),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 6),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,25 +763,59 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                       'RÉPONSE EXACTE',
                       style: GoogleFonts.plusJakartaSans(
                         color: const Color(0xFF6EE7B7),
-                        fontSize: 10.2,
+                        fontSize: isVeryCompactH ? 9.2 : 10.2,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.7,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1.5),
                     Text(
                       q.correctOptionText,
                       style: GoogleFonts.plusJakartaSans(
                         color: const Color(0xFFECFDF5),
-                        fontSize: isCompact ? 13.2 : 14.8,
+                        fontSize: isVeryCompactH ? 9.2 : (isCompact ? 12.2 : 14.0),
                         fontWeight: FontWeight.w800,
-                        height: 1.32,
+                        height: isVeryCompactH ? 1.08 : 1.26,
                       ),
                     ),
                   ],
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+
+    final rewardStrip = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: isVeryCompactH ? 3 : 7,
+      ),
+      decoration: BoxDecoration(
+        color: CapsuleColors.eduCardBg,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: resultColor.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isCorrect ? Icons.bolt_rounded : Icons.healing_rounded,
+            color: resultColor,
+            size: isVeryCompactH ? 14 : 17,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              bonusLabel,
+              style: GoogleFonts.plusJakartaSans(
+                color: CapsuleColors.textWhite,
+                fontSize: isVeryCompactH ? 9.8 : (isCompact ? 10.6 : 11.8),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ],
       ),
@@ -727,125 +824,116 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final diagramCard = _ClinicalMiniDiagram(
       diagramType: q.diagramType,
       accent: resultColor,
-      isCompact: isCompact,
+      isCompact: isCompact || isVeryCompactH,
       isCelebration: isCorrect,
-      tallMode: isLandscape,
+      tallMode: isLandscape && !isVeryCompactH,
     );
 
     final scientificExplanationCard = Container(
-      padding: EdgeInsets.all(isCompact ? 12 : 16),
+      padding: EdgeInsets.all(isVeryCompactH ? 6.5 : (isCompact ? 10.5 : 15)),
       decoration: BoxDecoration(
-        color: const Color(0xFF134A78),
-        borderRadius: BorderRadius.circular(16),
+        color: CapsuleColors.eduCardBg,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: CapsuleColors.cyanGlow.withValues(alpha: 0.35),
+          color: CapsuleColors.cyanGlow.withValues(alpha: 0.45),
+          width: 1.3,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: CapsuleColors.cyanGlow.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.science_rounded,
                 color: CapsuleColors.cyanGlow,
-                size: 17,
+                size: isVeryCompactH ? 14 : 17,
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 6),
               Text(
                 'EXPLICATION SCIENTIFIQUE',
                 style: GoogleFonts.plusJakartaSans(
                   color: CapsuleColors.cyanGlow,
-                  fontSize: 10.8,
+                  fontSize: isVeryCompactH ? 9.2 : 10.6,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 0.7,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
+          SizedBox(height: isVeryCompactH ? 2.5 : 7),
+          _buildHighlightedMedicalText(
             q.explanation,
-            style: GoogleFonts.inter(
+            baseStyle: GoogleFonts.inter(
               color: CapsuleColors.textWhite,
-              fontSize: isCompact ? 13.4 : 15.0,
+              fontSize: isVeryCompactH ? 9.0 : (isCompact ? 12.0 : 14.2),
               fontWeight: FontWeight.w500,
-              height: 1.48,
+              height: isVeryCompactH ? 1.08 : 1.38,
             ),
           ),
         ],
       ),
     );
 
-    final scientificBody = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        exactAnswerBox,
-        SizedBox(height: isCompact ? 9 : 12),
-        scientificExplanationCard,
-        if (q.fichePoints.isNotEmpty) ...[
-          SizedBox(height: isCompact ? 9 : 12),
-          Container(
-            padding: EdgeInsets.all(isCompact ? 11 : 13),
+    final keyPointsCard = q.fichePoints.isNotEmpty
+        ? Container(
+            padding: EdgeInsets.all(isVeryCompactH ? 6 : (isCompact ? 10 : 13)),
             decoration: BoxDecoration(
-              color: const Color(0xFF104E75),
+              color: const Color(0xFF0E5E6F),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: CapsuleColors.turquoise.withValues(alpha: 0.45),
+                color: CapsuleColors.turquoise.withValues(alpha: 0.55),
+                width: 1.3,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.school_rounded,
                       color: CapsuleColors.turquoise,
-                      size: 16,
+                      size: isVeryCompactH ? 14 : 16,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'À RETENIR : ${q.ficheTitle.toUpperCase()}',
+                        maxLines: 2,
+                        overflow: TextOverflow.visible,
                         style: GoogleFonts.plusJakartaSans(
                           color: const Color(0xFF99F6E4),
-                          fontSize: 10.8,
+                          fontSize: isVeryCompactH ? 9.0 : 10.4,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: isVeryCompactH ? 2 : 6),
                 ...q.fichePoints.map(
                   (point) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: EdgeInsets.only(bottom: isVeryCompactH ? 1.5 : 4.5),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '• ',
-                          style: TextStyle(
-                            color: CapsuleColors.mintGreen,
-                            fontWeight: FontWeight.w900,
-                          ),
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: CapsuleColors.mintGreen,
+                          size: isVeryCompactH ? 11.0 : 14,
                         ),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: Text(
                             point,
                             style: GoogleFonts.inter(
                               color: CapsuleColors.textWhite,
-                              fontSize: isCompact ? 12.2 : 13.2,
+                              fontSize: isVeryCompactH ? 8.9 : (isCompact ? 11.0 : 12.9),
                               fontWeight: FontWeight.w600,
-                              height: 1.35,
+                              height: isVeryCompactH ? 1.08 : 1.30,
                             ),
                           ),
                         ),
@@ -855,163 +943,241 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                 ),
               ],
             ),
-          ),
-        ],
-        if (q.whyOthersWrong.isNotEmpty) ...[
-          SizedBox(height: isCompact ? 9 : 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          )
+        : null;
+
+    final whyOthersCard = q.whyOthersWrong.isNotEmpty
+        ? Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: isVeryCompactH ? 8 : 12,
+              vertical: isVeryCompactH ? 3 : 10,
+            ),
             decoration: BoxDecoration(
-              color: const Color(0xFF3E3019),
+              color: const Color(0xFF5A4319),
               borderRadius: BorderRadius.circular(13),
               border: Border.all(
-                color: CapsuleColors.gold.withValues(alpha: 0.55),
+                color: CapsuleColors.gold.withValues(alpha: 0.65),
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'POURQUOI LES AUTRES CHOIX NE CONVIENNENT PAS',
                   style: GoogleFonts.plusJakartaSans(
-                    color: CapsuleColors.gold,
-                    fontSize: 10.2,
+                    color: const Color(0xFFFDE047),
+                    fontSize: isVeryCompactH ? 7.8 : 9.9,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.35,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: isVeryCompactH ? 1.5 : 4),
                 Text(
                   q.whyOthersWrong,
                   style: GoogleFonts.inter(
-                    color: const Color(0xFFFEF3C7),
-                    fontSize: isCompact ? 12.2 : 13.2,
+                    color: const Color(0xFFFFFBEB),
+                    fontSize: isVeryCompactH ? 8.6 : (isCompact ? 10.8 : 12.6),
                     fontWeight: FontWeight.w500,
-                    height: 1.38,
+                    height: isVeryCompactH ? 1.08 : 1.32,
                   ),
                 ),
               ],
             ),
-          ),
-        ],
-      ],
-    );
+          )
+        : null;
 
     final continueButton = _GastroActionButton(
       label: 'Poursuivre la mission',
       icon: Icons.play_arrow_rounded,
-      height: isCompact ? 42 : 54,
+      height: isVeryCompactH ? 28 : (isCompact ? 42 : 52),
       onPressed: _onContinue,
+    );
+
+    final footerBar = Container(
+      padding: EdgeInsets.fromLTRB(
+        isCompact ? 12 : 20,
+        isVeryCompactH ? 2 : 7,
+        isCompact ? 12 : 20,
+        isVeryCompactH ? 2 : (isCompact ? 8 : 13),
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0E4970).withValues(alpha: 0.55),
+        border: Border(
+          top: BorderSide(color: resultColor.withValues(alpha: 0.25)),
+        ),
+      ),
+      child: Row(
+        children: [
+          if (isVeryCompactH) ...[
+            Expanded(flex: 42, child: rewardStrip),
+            const SizedBox(width: 10),
+          ] else if (isWide) ...[
+            Expanded(
+              child: Text(
+                'La mission reste en pause jusqu\'à ce que vous choisissiez de poursuivre.',
+                style: GoogleFonts.inter(
+                  color: CapsuleColors.textSubtle,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            flex: isVeryCompactH ? 58 : (isWide ? 0 : 1),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: isWide && !isVeryCompactH ? 250 : 0),
+              child: continueButton,
+            ),
+          ),
+        ],
+      ),
     );
 
     return Column(
       key: const ValueKey('explanation_phase'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: isLandscape ? MainAxisSize.max : MainAxisSize.min,
       children: [
         headerBanner,
-        Flexible(
-          child: isLandscape
-              ? Padding(
-                  padding: EdgeInsets.all(isCompact ? 12 : 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Colonne Gauche (35%) : Illustration médicale animée + Récompense
-                            Expanded(
-                              flex: 35,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(child: diagramCard),
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: CapsuleColors.deepOcean,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: resultColor.withValues(alpha: 0.55),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          isCorrect
-                                              ? Icons.bolt_rounded
-                                              : Icons.healing_rounded,
-                                          color: resultColor,
-                                          size: 17,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            bonusLabel,
-                                            style: GoogleFonts.plusJakartaSans(
-                                              color: CapsuleColors.textWhite,
-                                              fontSize: isCompact ? 10.5 : 11.5,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(width: isCompact ? 12 : 16),
-                            // Colonne Droite (65%) : Explication centrée immédiatement lisible (démarre toujours à 0.0)
-                            Expanded(
-                              flex: 65,
-                              child: _OwnedScrollPane(
-                                key: ValueKey('exp_${q.id}_${widget.checkpointIndex}'),
-                                padding: const EdgeInsets.only(right: 6),
-                                child: scientificBody,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: isCompact ? 8 : 12),
-                      continueButton,
-                    ],
+        if (isLandscape)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 10 : 18,
+                vertical: isVeryCompactH ? 2 : (isCompact ? 8 : 14),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Colonne Gauche : Réponse exacte + Schéma (si espace suffisant) + Analyse des distracteurs + Récompense
+                  Expanded(
+                    flex: isVeryCompactH ? 39 : 40,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _staggerExplanationCard(0, exactAnswerBox),
+                        if (!isVeryCompactH) ...[
+                          SizedBox(height: isCompact ? 6 : 10),
+                          Expanded(
+                            child: _staggerExplanationCard(1, diagramCard),
+                          ),
+                        ],
+                        if (whyOthersCard != null) ...[
+                          SizedBox(height: isVeryCompactH ? 3 : (isCompact ? 6 : 10)),
+                          _staggerExplanationCard(2, whyOthersCard),
+                        ],
+                        if (!isVeryCompactH) ...[
+                          SizedBox(height: isCompact ? 6 : 9),
+                          _staggerExplanationCard(3, rewardStrip),
+                        ],
+                      ],
+                    ),
                   ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: _OwnedScrollPane(
-                        key: ValueKey('exp_port_${q.id}_${widget.checkpointIndex}'),
-                        showScrollbar: false,
-                        padding: const EdgeInsets.all(15),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            diagramCard,
-                            const SizedBox(height: 11),
-                            scientificBody,
-                          ],
-                        ),
-                      ),
+                  SizedBox(width: isCompact ? 8 : 16),
+                  // Colonne Droite : Explication scientifique complète + Points clés (100 % visibles sans scroll)
+                  Expanded(
+                    flex: isVeryCompactH ? 61 : 60,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _staggerExplanationCard(1, scientificExplanationCard),
+                        if (keyPointsCard != null) ...[
+                          SizedBox(height: isVeryCompactH ? 4 : (isCompact ? 7 : 12)),
+                          _staggerExplanationCard(2, keyPointsCard),
+                        ],
+                      ],
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(15, 6, 15, 15),
-                      child: continueButton,
-                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(13, 10, 13, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _staggerExplanationCard(0, exactAnswerBox),
+                  const SizedBox(height: 8),
+                  _staggerExplanationCard(1, scientificExplanationCard),
+                  if (keyPointsCard != null) ...[
+                    const SizedBox(height: 8),
+                    _staggerExplanationCard(2, keyPointsCard),
                   ],
-                ),
-        ),
+                  if (whyOthersCard != null) ...[
+                    const SizedBox(height: 8),
+                    _staggerExplanationCard(3, whyOthersCard),
+                  ],
+                  const SizedBox(height: 7),
+                  _staggerExplanationCard(4, rewardStrip),
+                ],
+              ),
+            ),
+          ),
+        footerBar,
       ],
+    );
+  }
+
+  Widget _staggerExplanationCard(int index, Widget child) {
+    final start = (index * 0.11).clamp(0.0, 0.55);
+    final end = (start + 0.40).clamp(0.0, 1.0);
+    final curve = CurvedAnimation(
+      parent: _explanationEnterController,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.0, 0.05),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
+      ),
+    );
+  }
+
+  /// Met en valeur les termes médicaux clés sans modifier le texte scientifique original.
+  Widget _buildHighlightedMedicalText(
+    String text, {
+    required TextStyle baseStyle,
+  }) {
+    final termPattern = RegExp(
+      r"(biothérapies anti-TNF|anti-TNF|immunosuppresseurs?|rectocolite hémorragique|rectite isolée|coloscopie|entéro-IRM|calprotectine fécale|calprotectine|cicatrisation muqueuse|douleurs articulaires|arthralgies|arthrites périphériques|spondylarthrite|sacro-iliite|manifestations extra-digestives|papillomavirus humain|HPV|cancer du col de l’utérus|cancer du col de l'utérus|cancer colorectal|tumeurs solides|produits laitiers|lactose|calcium|vitamine D|ostéopénie|ostéoporose|espérance de vie normale|staturo-pondéral|azathioprine|méthotrexate|CRP|MICI)",
+      caseSensitive: false,
+    );
+    final spans = <TextSpan>[];
+    int cursor = 0;
+    for (final match in termPattern.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(0),
+          style: baseStyle.copyWith(
+            color: CapsuleColors.termHighlightText,
+            fontWeight: FontWeight.w800,
+            backgroundColor: CapsuleColors.termHighlightBg,
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return RichText(
+      text: TextSpan(style: baseStyle, children: spans),
     );
   }
 

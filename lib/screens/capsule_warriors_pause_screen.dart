@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../audio/audio_service.dart';
+import '../models/game_progress.dart';
+import '../services/storage_service.dart';
 import '../theme/capsule_theme.dart';
 import 'capsule_warriors_settings_screen.dart';
 
 class CapsuleWarriorsPauseScreen extends StatefulWidget {
   final int score;
   final int stageId;
+  final GameProgress? progress;
   final VoidCallback onResume;
   final VoidCallback onRestart;
   final VoidCallback? onSettings;
@@ -17,6 +20,7 @@ class CapsuleWarriorsPauseScreen extends StatefulWidget {
     super.key,
     required this.score,
     required this.stageId,
+    this.progress,
     required this.onResume,
     required this.onRestart,
     this.onSettings,
@@ -32,10 +36,13 @@ class _CapsuleWarriorsPauseScreenState extends State<CapsuleWarriorsPauseScreen>
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnimation;
   final AudioService _audio = AudioService();
+  final StorageService _storage = StorageService();
+  late GameProgress _progress;
 
   @override
   void initState() {
     super.initState();
+    _progress = widget.progress ?? _storage.currentProgress;
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -50,6 +57,34 @@ class _CapsuleWarriorsPauseScreenState extends State<CapsuleWarriorsPauseScreen>
   void dispose() {
     _pulseController.dispose();
     super.dispose();
+  }
+
+  void _toggleMusic() {
+    final next = !_progress.musicEnabled;
+    setState(() => _progress.musicEnabled = next);
+    _audio.setBgmEnabled(next);
+    _storage.saveProgress(_progress);
+    _audio.playClick();
+  }
+
+  void _toggleSfx() {
+    final next = !_progress.sfxEnabled;
+    setState(() => _progress.sfxEnabled = next);
+    _audio.setSfxEnabled(next);
+    _storage.saveProgress(_progress);
+    if (next) _audio.playClick();
+  }
+
+  void _setMasterVolume(double val) {
+    setState(() {
+      _progress.masterVolume = val;
+      if (val > 0.01 && _progress.isMuted) {
+        _progress.isMuted = false;
+        _audio.setMuted(false);
+      }
+    });
+    _audio.setMasterVolume(val);
+    _storage.saveProgress(_progress);
   }
 
   void _openSettings() {
@@ -182,7 +217,84 @@ class _CapsuleWarriorsPauseScreenState extends State<CapsuleWarriorsPauseScreen>
                     ],
                   ),
                 ),
-                SizedBox(height: isCompact ? 14 : 20),
+                SizedBox(height: isCompact ? 10 : 12),
+
+                // Inline Quick Audio Controls (Music ON/OFF, SFX ON/OFF, Volume)
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: isCompact ? 6 : 9),
+                  decoration: BoxDecoration(
+                    color: CapsuleColors.deepOcean.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: CapsuleColors.cardBorder),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildAudioChip(
+                              key: const Key('pause_music_toggle'),
+                              icon: _progress.musicEnabled
+                                  ? Icons.music_note_rounded
+                                  : Icons.music_off_rounded,
+                              label: _progress.musicEnabled ? 'Musique ON' : 'Musique OFF',
+                              active: _progress.musicEnabled,
+                              onTap: _toggleMusic,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildAudioChip(
+                              key: const Key('pause_sfx_toggle'),
+                              icon: _progress.sfxEnabled
+                                  ? Icons.volume_up_rounded
+                                  : Icons.volume_off_rounded,
+                              label: _progress.sfxEnabled ? 'Effets ON' : 'Effets OFF',
+                              active: _progress.sfxEnabled,
+                              onTap: _toggleSfx,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.tune_rounded, color: CapsuleColors.cyanGlow, size: 15),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3.5,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                              ),
+                              child: Slider(
+                                value: _progress.masterVolume.clamp(0.0, 1.0),
+                                activeColor: CapsuleColors.turquoise,
+                                inactiveColor: Colors.white24,
+                                onChanged: _setMasterVolume,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 34,
+                            child: Text(
+                              '${(_progress.masterVolume * 100).round()}%',
+                              textAlign: TextAlign.right,
+                              style: GoogleFonts.orbitron(
+                                color: CapsuleColors.textSubtle,
+                                fontSize: 9.8,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: isCompact ? 10 : 14),
 
                 // 4 Arcade Buttons: REPRENDRE, RECOMMENCER, PARAMÈTRES, QUITTER
                 _buildPauseButton(
@@ -226,6 +338,51 @@ class _CapsuleWarriorsPauseScreenState extends State<CapsuleWarriorsPauseScreen>
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAudioChip({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    final accent = active ? CapsuleColors.mintGreen : CapsuleColors.coral;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: accent.withValues(alpha: 0.65)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: accent, size: 15),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontSize: 10.6,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -97,8 +97,6 @@ class _CapsuleWarriorsHowToPlayScreenState
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat();
-
-    _startAutoAdvance();
   }
 
   @override
@@ -107,20 +105,6 @@ class _CapsuleWarriorsHowToPlayScreenState
     _pageController.dispose();
     _animController.dispose();
     super.dispose();
-  }
-
-  void _startAutoAdvance() {
-    _autoAdvanceTimer?.cancel();
-    _autoAdvanceTimer = Timer.periodic(const Duration(seconds: 7), (timer) {
-      if (_currentPage < _tutorialSteps.length - 1) {
-        _pageController.nextPage(
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeInOut,
-        );
-      } else {
-        timer.cancel();
-      }
-    });
   }
 
   void _onUserInteraction() {

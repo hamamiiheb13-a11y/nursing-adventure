@@ -190,9 +190,9 @@ class ArcadeGamePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xFF0E4170),
-          world.tunnelDeepColor.withValues(alpha: 0.90),
-          world.tunnelWallColor.withValues(alpha: 0.78),
+          const Color(0xFF125488),
+          world.tunnelDeepColor.withValues(alpha: 0.88),
+          world.tunnelWallColor.withValues(alpha: 0.74),
         ],
       ).createShader(ceilRect);
     canvas.drawPath(ceilingPath, ceilPaint);
@@ -219,9 +219,9 @@ class ArcadeGamePainter extends CustomPainter {
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
         colors: [
-          const Color(0xFF0E4170),
-          world.tunnelDeepColor.withValues(alpha: 0.90),
-          world.tunnelWallColor.withValues(alpha: 0.78),
+          const Color(0xFF125488),
+          world.tunnelDeepColor.withValues(alpha: 0.88),
+          world.tunnelWallColor.withValues(alpha: 0.74),
         ],
       ).createShader(floorRect);
     canvas.drawPath(floorPath, floorPaint);
@@ -2254,10 +2254,10 @@ class ArcadeGamePainter extends CustomPainter {
     canvas.drawCircle(Offset(-p.radius * 0.92, -p.radius * 1.20 + finWave), 2.4, Paint()..color = const Color(0xFFA5F3FC));
     canvas.drawCircle(Offset(-p.radius * 0.92, p.radius * 1.20 - finWave), 2.4, Paint()..color = const Color(0xFFA5F3FC));
 
-    // Metallic titanium-pearl capsule hull
+    // Pearlescent titanium-ceramic capsule hull
     final hullRRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset.zero, width: p.radius * 2.52, height: p.radius * 1.76),
-      Radius.circular(p.radius * 0.88),
+      Rect.fromCenter(center: Offset.zero, width: p.radius * 2.60, height: p.radius * 1.74),
+      Radius.circular(p.radius * 0.87),
     );
     final hullRect = hullRRect.outerRect;
     final hullPaint = Paint()
@@ -2265,55 +2265,54 @@ class ArcadeGamePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: p.damageFlashTimer > 0
-            ? const [Color(0xFFFDE2E4), Color(0xFFF16D78), Color(0xFFB91C1C)]
+            ? const [Color(0xFFFDE2E4), Color(0xFFFB7185), Color(0xFFE11D48)]
             : arsenalTier >= 4
-                ? const [Color(0xFFFFFFFF), Color(0xFFE0F7FA), Color(0xFF67E8F9)]
-                : const [Color(0xFFFFFFFF), Color(0xFFE2E8F0), Color(0xFF94A3B8)],
+                ? const [Color(0xFFFFFFFF), Color(0xFFE6FAFF), Color(0xFF7DD3FC)]
+                : const [Color(0xFFFFFFFF), Color(0xFFEDF6FD), Color(0xFFA9CCE3)],
       ).createShader(hullRect);
     canvas.drawRRect(hullRRect, hullPaint);
 
-    // Subtle panel seam line
+    // Subtle anodized forward hull accent ring
     canvas.drawLine(
-      Offset(-p.radius * 0.45, -p.radius * 0.80),
-      Offset(-p.radius * 0.45, p.radius * 0.80),
+      Offset(-p.radius * 0.48, -p.radius * 0.78),
+      Offset(-p.radius * 0.48, p.radius * 0.78),
       Paint()
-        ..color = const Color(0xFF0E4170).withValues(alpha: 0.25)
-        ..strokeWidth = 1.4,
+        ..color = const Color(0xFF125488).withValues(alpha: 0.22)
+        ..strokeWidth = 1.3,
     );
 
-    // Sleek glossy top specular highlight on shell
+    // Sleek glossy top specular highlight on ceramic shell
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(-p.radius * 0.12, -p.radius * 0.46), width: p.radius * 1.48, height: p.radius * 0.34),
-        Radius.circular(p.radius * 0.2),
+        Rect.fromCenter(center: Offset(-p.radius * 0.14, -p.radius * 0.47), width: p.radius * 1.54, height: p.radius * 0.30),
+        Radius.circular(p.radius * 0.18),
       ),
-      Paint()..color = Colors.white.withValues(alpha: 0.78),
+      Paint()..color = Colors.white.withValues(alpha: 0.86),
     );
 
-    // Central luminous medical collar band & subtle cross emblem
-    final collarColor = arsenalTier >= 3 ? const Color(0xFFFFB547) : const Color(0xFF20C9B0);
+    // Central luminous medical collar band & crisp micro-cross emblem
+    final collarColor = arsenalTier >= 3 ? const Color(0xFFFBBF24) : const Color(0xFF2DD4BF);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(-p.radius * 0.20, 0), width: 6.5, height: p.radius * 1.70),
-        const Radius.circular(3.2),
+        Rect.fromCenter(center: Offset(-p.radius * 0.16, 0), width: 6.2, height: p.radius * 1.70),
+        const Radius.circular(3.1),
       ),
       Paint()..color = collarColor,
     );
-
-    // Bio-core energy reactor window on aft compartment
-    final corePulse = 0.65 + 0.35 * math.sin(controller.gameTime * 5.0);
-    final coreCenter = Offset(-p.radius * 0.64, 0);
-    canvas.drawCircle(
-      coreCenter,
-      p.radius * 0.36,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.95),
-            const Color(0xFF20D5E8).withValues(alpha: corePulse),
-            const Color(0xFF165B94),
-          ],
-        ).createShader(Rect.fromCircle(center: coreCenter, radius: p.radius * 0.36)),
+    final crossPaint = Paint()..color = const Color(0xFF0F766E);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(-p.radius * 0.64, 0), width: 8.6, height: 3.1),
+        const Radius.circular(1.0),
+      ),
+      crossPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(-p.radius * 0.64, 0), width: 3.1, height: 8.6),
+        const Radius.circular(1.0),
+      ),
+      crossPaint,
     );
 
     // Translucent cyan cockpit canopy dome with pilot visor reflection
