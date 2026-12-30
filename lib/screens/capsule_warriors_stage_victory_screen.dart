@@ -240,7 +240,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                           Flexible(
                             child: Text(
                               'Secteur stabilisé : ${world.organZone}',
-                              overflow: TextOverflow.ellipsis,
+                              overflow: TextOverflow.visible,
                               style: GoogleFonts.plusJakartaSans(
                                 color: CapsuleColors.mintGreen,
                                 fontSize: 11,
@@ -444,8 +444,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                             Expanded(
                             child: Text(
                               'Étape spéciale débloquée : Stage de Révision Finale (notions à consolider des Stages 1 à 7)',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: TextOverflow.visible,
                               style: GoogleFonts.inter(
                                 color: CapsuleColors.textWhite,
                                 fontSize: 11,
@@ -473,8 +472,7 @@ class _CapsuleWarriorsStageVictoryScreenState
                           Expanded(
                             child: Text(
                               'Prochain secteur (Stage $nextStageId) : ${nextWorld.organZone} — ${nextWorld.name}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: TextOverflow.visible,
                               style: GoogleFonts.inter(
                                 color: CapsuleColors.textWhite,
                                 fontSize: 11,

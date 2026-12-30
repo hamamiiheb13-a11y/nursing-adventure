@@ -147,8 +147,7 @@ class _CapsuleWarriorsReviewScreenState
                             Flexible(
                               child: Text(
                                 'FICHES & QCM ($totalQuestions QCM • $totalInfos INFOS)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow: TextOverflow.visible,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: isCompact || isNarrow ? 13 : 16,
                                   fontWeight: FontWeight.w900,

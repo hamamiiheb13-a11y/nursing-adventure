@@ -42,11 +42,12 @@ class GastroArcadeScreen extends StatefulWidget {
 }
 
 class _GastroArcadeScreenState extends State<GastroArcadeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final ArcadeGameController _controller;
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
   bool _showStageTransitionBanner = true;
+  bool _overlayReadingPaused = false;
 
   final FocusNode _focusNode = FocusNode();
   Offset? _mousePosition;
@@ -55,6 +56,7 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
@@ -100,7 +102,17 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _pressedKeys.clear();
+      _controller.setShooting(false);
+      _controller.clearPointerTarget();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_syncTickerState);
     _ticker.dispose();
     _controller.audio.stopBgm();
@@ -139,6 +151,9 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
         _controller.pause();
       } else if (_controller.state == GameState.paused) {
         _controller.resume();
+      } else if (_controller.state == GameState.checkpoint ||
+          _controller.state == GameState.info) {
+        setState(() => _overlayReadingPaused = !_overlayReadingPaused);
       }
       return;
     }
@@ -326,7 +341,9 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                     playerHearts: _controller.player.hearts,
                                     playerMaxHearts: _controller.player.maxHearts,
                                     damageMultiplier: _controller.player.knowledgeDamageMultiplier,
+                                    isPaused: _overlayReadingPaused,
                                     onAnswerValidated: (selectedIdx, isCorrect) {
+                                      _overlayReadingPaused = false;
                                       _pressedKeys.clear();
                                       _controller.setShooting(false);
                                       _controller.clearPointerTarget();
@@ -347,7 +364,9 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                   child: PedagogicalInfoOverlay(
                                     info: _controller.activeInfoCard!,
                                     encounterIndex: _controller.activeInfoCheckpoint?.index ?? 1,
+                                    isPaused: _overlayReadingPaused,
                                     onContinue: () {
+                                      _overlayReadingPaused = false;
                                       _pressedKeys.clear();
                                       _controller.setShooting(false);
                                       _controller.clearPointerTarget();
@@ -508,9 +527,10 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                   _controller.isRevisionStage
                                       ? 'STAGE SPÉCIAL DE RÉVISION'
                                       : 'STAGE ${_controller.level} • ${_controller.world.name}',
+                                  textAlign: TextAlign.center,
                                   style: GoogleFonts.orbitron(
                                     color: Colors.white,
-                                    fontSize: 18,
+                                    fontSize: math.min(18.0, media.size.width * 0.032).clamp(13.0, 18.0).toDouble(),
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: 1.2,
                                   ),
@@ -518,6 +538,7 @@ class _GastroArcadeScreenState extends State<GastroArcadeScreen>
                                 const SizedBox(height: 5),
                                 Text(
                                   _controller.world.organZone,
+                                  textAlign: TextAlign.center,
                                   style: GoogleFonts.plusJakartaSans(
                                     color: const Color(0xFF5EEAD4),
                                     fontSize: 13,

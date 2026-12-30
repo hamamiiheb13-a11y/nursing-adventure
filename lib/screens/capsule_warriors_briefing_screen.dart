@@ -343,8 +343,7 @@ class _CapsuleWarriorsBriefingScreenState
       children: [
         Text(
           'MISSION $_effectiveStageId • ${_world.name}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          overflow: TextOverflow.visible,
           style: GoogleFonts.plusJakartaSans(
             fontSize: isNarrow ? 16.5 : (isShort ? 16.5 : 20),
             fontWeight: FontWeight.w900,
@@ -353,8 +352,7 @@ class _CapsuleWarriorsBriefingScreenState
         ),
         Text(
           _world.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          overflow: TextOverflow.visible,
           style: GoogleFonts.inter(
             fontSize: 11.5,
             color: CapsuleColors.cyanGlow,
@@ -594,8 +592,7 @@ class _CapsuleWarriorsBriefingScreenState
                 ),
                 Text(
                   value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: CapsuleColors.textWhite,
                     fontSize: 11.8,
@@ -640,8 +637,7 @@ class _CapsuleWarriorsBriefingScreenState
               children: [
                 Text(
                   'ÉQUIPEMENT ACTIF : ${equippedConfig.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: CapsuleColors.textWhite,
                     fontSize: 11.8,
@@ -650,11 +646,11 @@ class _CapsuleWarriorsBriefingScreenState
                 ),
                 Text(
                   equippedConfig.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.inter(
                     color: CapsuleColors.textSubtle,
                     fontSize: 10.8,
+                    height: 1.28,
                   ),
                 ),
               ],
@@ -738,8 +734,7 @@ class _CapsuleWarriorsBriefingScreenState
                 ),
                 Text(
                   'Stage ${nextWorld.id} : ${nextWorld.organZone} — ${nextWorld.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: CapsuleColors.textWhite,
                     fontSize: 11.8,
@@ -748,11 +743,11 @@ class _CapsuleWarriorsBriefingScreenState
                 ),
                 Text(
                   'À découvrir : ${nextWorld.subtitle} • ${nextWorld.unlockedWeaponName}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.inter(
                     color: CapsuleColors.textSubtle,
                     fontSize: 10.3,
+                    height: 1.26,
                   ),
                 ),
               ],

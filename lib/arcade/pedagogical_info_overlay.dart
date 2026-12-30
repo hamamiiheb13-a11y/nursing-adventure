@@ -11,18 +11,21 @@ import '../theme/capsule_theme.dart';
 
 /// Écran éducatif plein cadre dédié aux Informations Pédagogiques intégrées au jeu.
 /// - Affiche 100 % du contenu sans défilement forcé ni texte coupé.
-/// - Ne se ferme JAMAIS automatiquement : le jeu reste en pause jusqu'au clic manuel.
-/// - Protège contre les fermetures accidentelles (aucun raccourci Espace).
+/// - Lance un compte à rebours discret de exactement 15 secondes APRÈS la fin de l'animation d'entrée.
+/// - Met le compte à rebours en pause si le jeu est en pause ou si l'onglet devient inactif.
+/// - Permet au joueur de continuer manuellement plus tôt (aucun raccourci Espace).
 class PedagogicalInfoOverlay extends StatefulWidget {
   final GastroInfoCard info;
   final int encounterIndex;
   final VoidCallback onContinue;
+  final bool isPaused;
 
   const PedagogicalInfoOverlay({
     super.key,
     required this.info,
     required this.encounterIndex,
     required this.onContinue,
+    this.isPaused = false,
   });
 
   @override
@@ -30,22 +33,34 @@ class PedagogicalInfoOverlay extends StatefulWidget {
 }
 
 class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  static const int _autoDismissTotalMs = 15000;
+
   late final AnimationController _enterController;
   late final AnimationController _diagramController;
   late final Animation<double> _scaleAnim;
   late final Animation<double> _fadeAnim;
   final AudioService _audio = AudioService();
   Timer? _dismissGuardTimer;
+  Timer? _autoDismissTimer;
   bool _canDismiss = false;
   bool _exiting = false;
+  bool _countdownStarted = false;
+  bool _isLifecycleResumed = true;
+  bool _userPausedCountdown = false;
+  int _remainingMs = _autoDismissTotalMs;
+
+  bool get _isCountdownPaused =>
+      !_isLifecycleResumed || widget.isPaused || _userPausedCountdown;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _enterController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 620),
+      reverseDuration: const Duration(milliseconds: 280),
     );
     _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
       CurvedAnimation(
@@ -57,6 +72,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
       parent: _enterController,
       curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
     );
+    _enterController.addStatusListener(_onEnterStatusChanged);
     _enterController.forward();
 
     _diagramController = AnimationController(
@@ -72,18 +88,81 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
     });
   }
 
+  void _onEnterStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed && !_countdownStarted && !_exiting) {
+      _startAutoDismissCountdown();
+    }
+  }
+
+  void _startAutoDismissCountdown() {
+    if (_countdownStarted || _exiting || !mounted) return;
+    _countdownStarted = true;
+    _remainingMs = _autoDismissTotalMs;
+    _autoDismissTimer?.cancel();
+    _autoDismissTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (!mounted || _exiting) {
+        timer.cancel();
+        return;
+      }
+      if (_isCountdownPaused) return;
+      final next = (_remainingMs - 100).clamp(0, _autoDismissTotalMs);
+      if (next == 0) {
+        timer.cancel();
+        setState(() => _remainingMs = 0);
+        _handleContinue(autoDismiss: true);
+      } else {
+        setState(() => _remainingMs = next);
+      }
+    });
+    setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isLifecycleResumed != resumed && mounted) {
+      setState(() => _isLifecycleResumed = resumed);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PedagogicalInfoOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.info.id != widget.info.id) {
+      _autoDismissTimer?.cancel();
+      _dismissGuardTimer?.cancel();
+      _countdownStarted = false;
+      _userPausedCountdown = false;
+      _canDismiss = false;
+      _exiting = false;
+      _remainingMs = _autoDismissTotalMs;
+      _enterController.forward(from: 0.0);
+      _dismissGuardTimer = Timer(const Duration(milliseconds: 320), () {
+        if (mounted) {
+          _canDismiss = true;
+        }
+      });
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _autoDismissTimer?.cancel();
     _dismissGuardTimer?.cancel();
+    _enterController.removeStatusListener(_onEnterStatusChanged);
     _enterController.dispose();
     _diagramController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleContinue() async {
-    if (_exiting || !_canDismiss) return;
+  Future<void> _handleContinue({bool autoDismiss = false}) async {
+    if (_exiting || (!autoDismiss && !_canDismiss)) return;
     _exiting = true;
-    _audio.playClick();
+    _autoDismissTimer?.cancel();
+    if (!autoDismiss) {
+      _audio.playClick();
+    }
     await _enterController.reverse();
     if (mounted) {
       widget.onContinue();
@@ -137,13 +216,19 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                     scale: _scaleAnim,
                     child: Container(
                       width: isLandscape
-                          ? math.min(media.size.width * 0.96, 1200)
+                          ? math.min(
+                              media.size.width * (isVeryCompactH ? 0.98 : 0.96),
+                              1240,
+                            )
                           : math.min(media.size.width * 0.96, 620),
                       height: isLandscape
-                          ? math.min(media.size.height * 0.94, 720)
+                          ? math.min(
+                              media.size.height * (isVeryCompactH ? 0.97 : 0.94),
+                              730,
+                            )
                           : null,
                       constraints: BoxConstraints(
-                        maxHeight: media.size.height * 0.96,
+                        maxHeight: media.size.height * (isVeryCompactH ? 0.98 : 0.96),
                       ),
                       margin: EdgeInsets.symmetric(
                         horizontal: isCompactH ? 8 : 16,
@@ -307,7 +392,6 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                 const SizedBox(height: 2),
                 Text(
                   widget.info.title,
-                  maxLines: 2,
                   overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
@@ -648,8 +732,7 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
                 Text(
                   widget.info.categoryLabel,
                   textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: GoogleFonts.plusJakartaSans(
                     color: const Color(0xFF99F6E4),
                     fontSize: isVeryCompactH ? 8.8 : 10.6,
@@ -835,71 +918,146 @@ class _PedagogicalInfoOverlayState extends State<PedagogicalInfoOverlay>
   Widget _buildFooter(bool isCompactH, bool isVeryCompactH) {
     final bool isTightPortrait = MediaQuery.of(context).size.width < 460;
     final bool isWideFooter = MediaQuery.of(context).size.width >= 680 && !isCompactH;
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        isCompactH || isTightPortrait ? 11 : 20,
-        isVeryCompactH || isTightPortrait ? 4 : 8,
-        isCompactH || isTightPortrait ? 11 : 20,
-        isVeryCompactH || isTightPortrait ? 6 : (isCompactH ? 9 : 14),
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B4E58).withValues(alpha: 0.55),
-        border: Border(
-          top: BorderSide(
-            color: const Color(0xFF5EEAD4).withValues(alpha: 0.28),
-          ),
+    final double ratio = (_remainingMs / _autoDismissTotalMs).clamp(0.0, 1.0);
+    final int secondsLeft = (_remainingMs / 1000).ceil().clamp(0, 15);
+    final bool urgent = _countdownStarted && secondsLeft <= 4 && !_isCountdownPaused;
+    final Color timerColor = _isCountdownPaused
+        ? const Color(0xFFFDE047)
+        : (urgent ? const Color(0xFFFBBF24) : const Color(0xFF5EEAD4));
+
+    final countdownPill = InkWell(
+      key: const ValueKey('info_countdown_pill'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        _audio.playClick();
+        setState(() => _userPausedCountdown = !_userPausedCountdown);
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isVeryCompactH ? 7 : 10,
+          vertical: isVeryCompactH ? 4 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: timerColor.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: timerColor.withValues(alpha: 0.7)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _isCountdownPaused
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.timer_outlined,
+              color: timerColor,
+              size: isVeryCompactH ? 14 : 16,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              _isCountdownPaused
+                  ? '${secondsLeft}s'
+                  : (_countdownStarted ? '${secondsLeft}s' : '15s'),
+              style: GoogleFonts.orbitron(
+                color: timerColor,
+                fontSize: isVeryCompactH ? 10.2 : 11.4,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
         ),
       ),
-      child: Row(
-        children: [
-          if (isWideFooter) ...[
-            Expanded(
-              child: Text(
-                'La mission reprend uniquement lorsque vous cliquez sur le bouton.',
-                style: GoogleFonts.inter(
-                  color: const Color(0xFFCCFBF1),
-                  fontSize: 11.8,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            flex: isWideFooter ? 0 : 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: isWideFooter ? 260 : 0),
-              child: SizedBox(
-                height: isVeryCompactH || isTightPortrait ? 38 : (isCompactH ? 42 : 50),
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF34D399),
-                    foregroundColor: CapsuleColors.inkDark,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 3,
-                    padding: EdgeInsets.symmetric(horizontal: isWideFooter ? 22 : 14),
-                  ),
-                  icon: Icon(Icons.explore_rounded, size: isVeryCompactH ? 18 : 21),
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'Continuer l\'exploration (+60 XP)',
-                      maxLines: 1,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: isVeryCompactH ? 12.6 : (isCompactH ? 13.5 : 15.0),
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  onPressed: _handleContinue,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Barre de compte à rebours discrète (15 secondes après l'animation d'entrée)
+        Container(
+          height: 3.5,
+          color: const Color(0xFF0A3E47),
+          alignment: Alignment.centerLeft,
+          child: AnimatedFractionallySizedBox(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.linear,
+            widthFactor: ratio,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: urgent
+                      ? const [Color(0xFFFBBF24), Color(0xFFFB7185)]
+                      : const [Color(0xFF34D399), Color(0xFF22D3EE)],
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            isCompactH || isTightPortrait ? 11 : 20,
+            isVeryCompactH || isTightPortrait ? 4 : 8,
+            isCompactH || isTightPortrait ? 11 : 20,
+            isVeryCompactH || isTightPortrait ? 5 : (isCompactH ? 8 : 13),
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0B4E58).withValues(alpha: 0.58),
+          ),
+          child: Row(
+            children: [
+              countdownPill,
+              const SizedBox(width: 9),
+              if (isWideFooter) ...[
+                Expanded(
+                  child: Text(
+                    _isCountdownPaused
+                        ? 'Minuteur en pause — reprenez ou continuez quand vous êtes prêt.'
+                        : 'Reprise automatique dans ${secondsLeft}s • ou continuez maintenant.',
+                    style: GoogleFonts.inter(
+                      color: const Color(0xFFCCFBF1),
+                      fontSize: 11.6,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                flex: isWideFooter ? 0 : 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: isWideFooter ? 255 : 0),
+                  child: SizedBox(
+                    height: isVeryCompactH || isTightPortrait ? 34 : (isCompactH ? 40 : 48),
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF34D399),
+                        foregroundColor: CapsuleColors.inkDark,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 3,
+                        padding: EdgeInsets.symmetric(horizontal: isWideFooter ? 22 : 14),
+                      ),
+                      icon: Icon(Icons.explore_rounded, size: isVeryCompactH ? 17 : 20),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Continuer l\'exploration (+60 XP)',
+                          maxLines: 1,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: isVeryCompactH ? 12.2 : (isCompactH ? 13.4 : 15.0),
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      onPressed: () => _handleContinue(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

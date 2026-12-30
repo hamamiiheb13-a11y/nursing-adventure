@@ -17,6 +17,7 @@ class CheckpointQuestionDialog extends StatefulWidget {
   final int playerHearts;
   final int playerMaxHearts;
   final double damageMultiplier;
+  final bool isPaused;
   final Function(int selectedOptionIndex, bool isCorrect) onAnswerValidated;
 
   const CheckpointQuestionDialog({
@@ -28,6 +29,7 @@ class CheckpointQuestionDialog extends StatefulWidget {
     this.playerHearts = 3,
     this.playerMaxHearts = 3,
     this.damageMultiplier = 1.0,
+    this.isPaused = false,
     required this.onAnswerValidated,
   });
 
@@ -37,15 +39,25 @@ class CheckpointQuestionDialog extends StatefulWidget {
 }
 
 class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const int _comfortSecondsTotal = 90;
+  static const int _autoDismissTotalMs = 15000;
 
   int? _selectedIndex;
   bool _isValidated = false;
   bool _canContinue = false;
+  bool _exiting = false;
+  bool _countdownStarted = false;
+  bool _isLifecycleResumed = true;
+  bool _userPausedCountdown = false;
+  int _explanationRemainingMs = _autoDismissTotalMs;
   Timer? _dismissGuardTimer;
+  Timer? _autoDismissTimer;
   int _secondsRemaining = _comfortSecondsTotal;
   Timer? _comfortTimer;
+
+  bool get _isCountdownPaused =>
+      !_isLifecycleResumed || widget.isPaused || _userPausedCountdown;
 
   late final AnimationController _enterController;
   late final Animation<double> _scaleAnim;
@@ -58,10 +70,12 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     _enterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 440),
+      reverseDuration: const Duration(milliseconds: 260),
     );
     _scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
       CurvedAnimation(parent: _enterController, curve: Curves.easeOutBack),
@@ -73,6 +87,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
       vsync: this,
       duration: const Duration(milliseconds: 660),
     );
+    _explanationEnterController.addStatusListener(_onExplanationEnterStatus);
 
     _celebrationController = AnimationController(
       vsync: this,
@@ -80,6 +95,46 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     );
 
     _startComfortTimer();
+  }
+
+  void _onExplanationEnterStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        _isValidated &&
+        !_countdownStarted &&
+        !_exiting) {
+      _startExplanationCountdown();
+    }
+  }
+
+  void _startExplanationCountdown() {
+    if (_countdownStarted || _exiting || !mounted || !_isValidated) return;
+    _countdownStarted = true;
+    _explanationRemainingMs = _autoDismissTotalMs;
+    _autoDismissTimer?.cancel();
+    _autoDismissTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (!mounted || !_isValidated || _exiting) {
+        timer.cancel();
+        return;
+      }
+      if (_isCountdownPaused) return;
+      final next = (_explanationRemainingMs - 100).clamp(0, _autoDismissTotalMs);
+      if (next == 0) {
+        timer.cancel();
+        setState(() => _explanationRemainingMs = 0);
+        _onContinue(autoDismiss: true);
+      } else {
+        setState(() => _explanationRemainingMs = next);
+      }
+    });
+    setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isLifecycleResumed != resumed && mounted) {
+      setState(() => _isLifecycleResumed = resumed);
+    }
   }
 
   void _startComfortTimer() {
@@ -104,9 +159,14 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     if (oldWidget.question.id != widget.question.id ||
         oldWidget.checkpointIndex != widget.checkpointIndex) {
       _dismissGuardTimer?.cancel();
+      _autoDismissTimer?.cancel();
       _selectedIndex = null;
       _isValidated = false;
       _canContinue = false;
+      _exiting = false;
+      _countdownStarted = false;
+      _userPausedCountdown = false;
+      _explanationRemainingMs = _autoDismissTotalMs;
       _explanationEnterController.reset();
       _celebrationController.reset();
       _enterController.forward(from: 0.0);
@@ -116,8 +176,11 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _comfortTimer?.cancel();
     _dismissGuardTimer?.cancel();
+    _autoDismissTimer?.cancel();
+    _explanationEnterController.removeStatusListener(_onExplanationEnterStatus);
     _enterController.dispose();
     _explanationEnterController.dispose();
     _celebrationController.dispose();
@@ -128,6 +191,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     if (_selectedIndex == null || _isValidated) return;
     _comfortTimer?.cancel();
     _dismissGuardTimer?.cancel();
+    _autoDismissTimer?.cancel();
     final bool isCorrect = _selectedIndex == widget.question.correctOptionIndex;
     if (isCorrect) {
       _audio.playCorrect();
@@ -140,6 +204,10 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     setState(() {
       _isValidated = true;
       _canContinue = false;
+      _exiting = false;
+      _countdownStarted = false;
+      _userPausedCountdown = false;
+      _explanationRemainingMs = _autoDismissTotalMs;
     });
     _explanationEnterController.forward(from: 0.0);
     _dismissGuardTimer = Timer(const Duration(milliseconds: 280), () {
@@ -155,11 +223,18 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     setState(() => _selectedIndex = index);
   }
 
-  void _onContinue() {
-    if (_selectedIndex == null || !_canContinue) return;
-    _audio.playClick();
-    final bool isCorrect = _selectedIndex == widget.question.correctOptionIndex;
-    widget.onAnswerValidated(_selectedIndex!, isCorrect);
+  Future<void> _onContinue({bool autoDismiss = false}) async {
+    if (_selectedIndex == null || _exiting || (!autoDismiss && !_canContinue)) return;
+    _exiting = true;
+    _autoDismissTimer?.cancel();
+    if (!autoDismiss) {
+      _audio.playClick();
+    }
+    await _enterController.reverse();
+    if (mounted) {
+      final bool isCorrect = _selectedIndex == widget.question.correctOptionIndex;
+      widget.onAnswerValidated(_selectedIndex!, isCorrect);
+    }
   }
 
   @override
@@ -207,27 +282,33 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                     child: Container(
                       width: _isValidated
                           ? (isLandscape
-                              ? math.min(media.size.width * 0.96, 1220)
+                              ? math.min(
+                                  media.size.width * (isVeryCompactH ? 0.98 : 0.96),
+                                  1240,
+                                )
                               : math.min(media.size.width * 0.96, 620))
                           : (isLandscape
-                              ? math.min(media.size.width * 0.96, 1020)
+                              ? math.min(
+                                  media.size.width * (isVeryCompactH ? 0.98 : 0.96),
+                                  1080,
+                                )
                               : math.min(media.size.width * 0.96, 600)),
                       height: (_isValidated && isLandscape)
                           ? math.min(
-                              media.size.height * (isVeryCompactH ? 0.975 : 0.95),
+                              media.size.height * (isVeryCompactH ? 0.985 : 0.95),
                               740,
                             )
                           : null,
                       constraints: BoxConstraints(
                         maxHeight: _isValidated
-                            ? media.size.height * (isVeryCompactH ? 0.985 : 0.96)
+                            ? media.size.height * (isVeryCompactH ? 0.99 : 0.96)
                             : (isLandscape
                                 ? math.min(media.size.height * 0.94, 620)
                                 : media.size.height * 0.93),
                       ),
                       margin: EdgeInsets.symmetric(
                         horizontal: isCompact ? 8 : 16,
-                        vertical: isVeryCompactH ? 2 : (isCompact ? 4 : 10),
+                        vertical: isVeryCompactH ? 1 : (isCompact ? 4 : 10),
                       ),
                       decoration: BoxDecoration(
                         // Palette océanique lumineuse et reposante intégrée au jeu
@@ -376,13 +457,16 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
             ],
           ),
           SizedBox(height: isCompact ? 8 : 11),
-          Text(
-            q.questionText,
-            style: GoogleFonts.plusJakartaSans(
-              color: CapsuleColors.textWhite,
-              fontSize: isCompact ? 15.8 : 19.0,
-              fontWeight: FontWeight.w800,
-              height: 1.42,
+          _staggerOption(
+            0,
+            Text(
+              q.questionText,
+              style: GoogleFonts.plusJakartaSans(
+                color: CapsuleColors.textWhite,
+                fontSize: isCompact ? 16.2 : 20.0,
+                fontWeight: FontWeight.w800,
+                height: 1.38,
+              ),
             ),
           ),
         ],
@@ -392,7 +476,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final validateBtn = _GastroActionButton(
       label: 'Valider ma réponse',
       icon: Icons.check_circle_rounded,
-      height: isCompact ? 40 : 54,
+      height: isCompact ? 38 : 52,
       onPressed: _selectedIndex != null ? _onValidate : null,
     );
 
@@ -608,8 +692,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                     ),
                     Text(
                       'Q${q.originalNumber} • ${q.anatomicalTheme}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: TextOverflow.visible,
                       style: GoogleFonts.inter(
                         color: Colors.white.withValues(alpha: 0.92),
                         fontSize: isVeryCompactH ? 9.8 : (isCompact ? 10.6 : 12.0),
@@ -790,7 +873,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final rewardStrip = Container(
       padding: EdgeInsets.symmetric(
         horizontal: 10,
-        vertical: isVeryCompactH ? 3 : 7,
+        vertical: isVeryCompactH ? 2 : 7,
       ),
       decoration: BoxDecoration(
         color: CapsuleColors.eduCardBg,
@@ -830,7 +913,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     );
 
     final scientificExplanationCard = Container(
-      padding: EdgeInsets.all(isVeryCompactH ? 6.5 : (isCompact ? 10.5 : 15)),
+      padding: EdgeInsets.all(isVeryCompactH ? 5.5 : (isCompact ? 10.5 : 15)),
       decoration: BoxDecoration(
         color: CapsuleColors.eduCardBg,
         borderRadius: BorderRadius.circular(15),
@@ -862,7 +945,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
               ),
             ],
           ),
-          SizedBox(height: isVeryCompactH ? 2.5 : 7),
+          SizedBox(height: isVeryCompactH ? 2 : 7),
           _buildHighlightedMedicalText(
             q.explanation,
             baseStyle: GoogleFonts.inter(
@@ -878,7 +961,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
 
     final keyPointsCard = q.fichePoints.isNotEmpty
         ? Container(
-            padding: EdgeInsets.all(isVeryCompactH ? 6 : (isCompact ? 10 : 13)),
+            padding: EdgeInsets.all(isVeryCompactH ? 5 : (isCompact ? 10 : 13)),
             decoration: BoxDecoration(
               color: const Color(0xFF0E5E6F),
               borderRadius: BorderRadius.circular(14),
@@ -916,7 +999,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                 SizedBox(height: isVeryCompactH ? 2 : 6),
                 ...q.fichePoints.map(
                   (point) => Padding(
-                    padding: EdgeInsets.only(bottom: isVeryCompactH ? 1.5 : 4.5),
+                    padding: EdgeInsets.only(bottom: isVeryCompactH ? 1.0 : 4.5),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -990,50 +1073,127 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
     final continueButton = _GastroActionButton(
       label: 'Poursuivre la mission',
       icon: Icons.play_arrow_rounded,
-      height: isVeryCompactH ? 28 : (isCompact ? 42 : 52),
-      onPressed: _onContinue,
+      height: isVeryCompactH ? 26 : (isCompact ? 40 : 50),
+      onPressed: () => _onContinue(),
     );
 
-    final footerBar = Container(
-      padding: EdgeInsets.fromLTRB(
-        isCompact ? 12 : 20,
-        isVeryCompactH ? 2 : 7,
-        isCompact ? 12 : 20,
-        isVeryCompactH ? 2 : (isCompact ? 8 : 13),
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E4970).withValues(alpha: 0.55),
-        border: Border(
-          top: BorderSide(color: resultColor.withValues(alpha: 0.25)),
+    final double expRatio =
+        (_explanationRemainingMs / _autoDismissTotalMs).clamp(0.0, 1.0);
+    final int expSecondsLeft =
+        (_explanationRemainingMs / 1000).ceil().clamp(0, 15);
+    final bool expUrgent =
+        _countdownStarted && expSecondsLeft <= 4 && !_isCountdownPaused;
+    final Color expTimerColor = _isCountdownPaused
+        ? const Color(0xFFFDE047)
+        : (expUrgent ? const Color(0xFFFBBF24) : CapsuleColors.mintGreen);
+
+    final countdownPill = InkWell(
+      key: const ValueKey('explanation_countdown_pill'),
+      borderRadius: BorderRadius.circular(11),
+      onTap: () {
+        _audio.playClick();
+        setState(() => _userPausedCountdown = !_userPausedCountdown);
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isVeryCompactH ? 6.5 : 9.5,
+          vertical: isVeryCompactH ? 2.5 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: expTimerColor.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: expTimerColor.withValues(alpha: 0.72)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _isCountdownPaused
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.timer_outlined,
+              color: expTimerColor,
+              size: isVeryCompactH ? 13 : 16,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              _countdownStarted ? '${expSecondsLeft}s' : '15s',
+              style: GoogleFonts.orbitron(
+                color: expTimerColor,
+                fontSize: isVeryCompactH ? 9.8 : 11.2,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
         ),
       ),
-      child: Row(
-        children: [
-          if (isVeryCompactH) ...[
-            Expanded(flex: 42, child: rewardStrip),
-            const SizedBox(width: 10),
-          ] else if (isWide) ...[
-            Expanded(
-              child: Text(
-                'La mission reste en pause jusqu\'à ce que vous choisissiez de poursuivre.',
-                style: GoogleFonts.inter(
-                  color: CapsuleColors.textSubtle,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
+    );
+
+    final footerBar = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: isVeryCompactH ? 2.5 : 3.5,
+          color: const Color(0xFF0A3A5A),
+          alignment: Alignment.centerLeft,
+          child: AnimatedFractionallySizedBox(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.linear,
+            widthFactor: expRatio,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: expUrgent
+                      ? const [Color(0xFFFBBF24), Color(0xFFFB7185)]
+                      : const [Color(0xFF34D399), Color(0xFF22D3EE)],
                 ),
               ),
             ),
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            flex: isVeryCompactH ? 58 : (isWide ? 0 : 1),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: isWide && !isVeryCompactH ? 250 : 0),
-              child: continueButton,
-            ),
           ),
-        ],
-      ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            isCompact ? 10 : 20,
+            isVeryCompactH ? 2 : 7,
+            isCompact ? 10 : 20,
+            isVeryCompactH ? 2 : (isCompact ? 8 : 13),
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0E4970).withValues(alpha: 0.58),
+          ),
+          child: Row(
+            children: [
+              countdownPill,
+              const SizedBox(width: 8),
+              if (isVeryCompactH) ...[
+                Expanded(flex: 42, child: rewardStrip),
+                const SizedBox(width: 8),
+              ] else if (isWide) ...[
+                Expanded(
+                  child: Text(
+                    _isCountdownPaused
+                        ? 'Minuteur en pause — reprenez ou continuez à votre rythme.'
+                        : 'Reprise automatique dans ${expSecondsLeft}s • ou cliquez pour continuer.',
+                    style: GoogleFonts.inter(
+                      color: CapsuleColors.textSubtle,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                flex: isVeryCompactH ? 58 : (isWide ? 0 : 1),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: isWide && !isVeryCompactH ? 250 : 0),
+                  child: continueButton,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
 
     return Column(
@@ -1054,7 +1214,7 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                 children: [
                   // Colonne Gauche : Réponse exacte + Schéma (si espace suffisant) + Analyse des distracteurs + Récompense
                   Expanded(
-                    flex: isVeryCompactH ? 39 : 40,
+                    flex: isVeryCompactH ? 38 : 40,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1080,14 +1240,14 @@ class _CheckpointQuestionDialogState extends State<CheckpointQuestionDialog>
                   SizedBox(width: isCompact ? 8 : 16),
                   // Colonne Droite : Explication scientifique complète + Points clés (100 % visibles sans scroll)
                   Expanded(
-                    flex: isVeryCompactH ? 61 : 60,
+                    flex: isVeryCompactH ? 62 : 60,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _staggerExplanationCard(1, scientificExplanationCard),
                         if (keyPointsCard != null) ...[
-                          SizedBox(height: isVeryCompactH ? 4 : (isCompact ? 7 : 12)),
+                          SizedBox(height: isVeryCompactH ? 2.5 : (isCompact ? 7 : 12)),
                           _staggerExplanationCard(2, keyPointsCard),
                         ],
                       ],
@@ -1442,25 +1602,32 @@ class _GastroActionButtonState extends State<_GastroActionButton> {
                       ]
                     : null,
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    widget.icon,
-                    size: 20,
-                    color: enabled ? CapsuleColors.deepOcean : CapsuleColors.textMuted,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        widget.icon,
+                        size: 20,
+                        color: enabled ? CapsuleColors.deepOcean : CapsuleColors.textMuted,
+                      ),
+                      const SizedBox(width: 9),
+                      Text(
+                        widget.label,
+                        maxLines: 1,
+                        style: GoogleFonts.plusJakartaSans(
+                          color: enabled ? CapsuleColors.deepOcean : CapsuleColors.textMuted,
+                          fontSize: widget.height < 45 ? 13.5 : 15.2,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 9),
-                  Text(
-                    widget.label,
-                    style: GoogleFonts.plusJakartaSans(
-                      color: enabled ? CapsuleColors.deepOcean : CapsuleColors.textMuted,
-                      fontSize: widget.height < 45 ? 13.5 : 15.2,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1512,7 +1679,7 @@ class _InteractiveOptionCardState extends State<_InteractiveOptionCard> {
             : CapsuleColors.cyanGlow.withValues(alpha: 0.35));
 
     return Padding(
-      padding: EdgeInsets.only(bottom: widget.isCompact ? 4.0 : 10),
+      padding: EdgeInsets.only(bottom: widget.isCompact ? 3.0 : 10),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -1533,7 +1700,7 @@ class _InteractiveOptionCardState extends State<_InteractiveOptionCard> {
                 duration: const Duration(milliseconds: 180),
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.isCompact ? 11 : 15,
-                  vertical: widget.isCompact ? 5.2 : 13.0,
+                  vertical: widget.isCompact ? 4.2 : 13.0,
                 ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -1748,8 +1915,7 @@ class _ClinicalMiniDiagramState extends State<_ClinicalMiniDiagram>
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: TextOverflow.visible,
                     style: GoogleFonts.plusJakartaSans(
                       color: const Color(0xFFE0F7FA),
                       fontSize: 9.8,

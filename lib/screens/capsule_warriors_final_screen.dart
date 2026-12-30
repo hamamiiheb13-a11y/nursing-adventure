@@ -366,7 +366,7 @@ class _CapsuleWarriorsFinalScreenState extends State<CapsuleWarriorsFinalScreen>
                         return Icon(
                           Icons.star_rounded,
                           size: 14,
-                          color: s < stars ? CapsuleColors.gold : const Color(0xFF334155),
+                          color: s < stars ? CapsuleColors.gold : const Color(0x66B8D6EE),
                         );
                       }),
                     ),

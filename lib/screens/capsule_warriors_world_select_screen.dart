@@ -546,10 +546,9 @@ class _CapsuleWarriorsWorldSelectScreenState
                     // Title & Anatomical Organ Zone & Subtitle
                     Text(
                       world.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: TextOverflow.visible,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: isShortLandscape ? 12.5 : 14,
+                        fontSize: isShortLandscape ? 12.0 : 13.8,
                         fontWeight: FontWeight.w800,
                         color: isUnlocked ? Colors.white : CapsuleColors.textMuted,
                       ),
@@ -575,12 +574,12 @@ class _CapsuleWarriorsWorldSelectScreenState
                           Flexible(
                             child: Text(
                               world.subtitle,
-                              maxLines: isShortLandscape ? 1 : 2,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
+                              overflow: TextOverflow.visible,
                               style: GoogleFonts.inter(
-                                fontSize: isShortLandscape ? 10.5 : 11.5,
+                                fontSize: isShortLandscape ? 10.0 : 11.4,
                                 color: CapsuleColors.textSubtle,
-                                height: 1.22,
+                                height: 1.20,
                               ),
                             ),
                           ),

@@ -115,7 +115,9 @@ void main() {
       expect(find.text('Poursuivre la mission'), findsOneWidget);
 
       await tester.tap(find.text('Poursuivre la mission'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 80));
       expect(validatedIdx, q12.correctOptionIndex);
       expect(validatedCorrect, true);
 
@@ -144,7 +146,9 @@ void main() {
       expect(find.text('Réponse incorrecte'), findsOneWidget);
       expect(find.text('RÉPONSE EXACTE'), findsOneWidget);
       await tester.tap(find.text('Poursuivre la mission'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 80));
       expect(validatedIdx, wrongIdx);
       expect(validatedCorrect, false);
     });
@@ -279,7 +283,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('All 9 Info Cards fit without scrolling, ignore Space, and never auto-dismiss after 15s', (tester) async {
+    testWidgets('All 9 Info Cards fit without scrolling, ignore Space, pause accurately, and auto-dismiss after exactly 15s', (tester) async {
       for (final info in gastroQuestInfoCards) {
         bool continued = false;
         await pumpAtSize(
@@ -314,14 +318,46 @@ void main() {
         expect(find.byType(SingleChildScrollView), findsNothing, reason: 'Info ${info.id} must not require scroll on mobile landscape');
         expect(find.text(info.keyTakeaway), findsOneWidget);
 
-        // Wait 15 seconds + press Space -> must stay open!
-        await tester.pump(const Duration(seconds: 15));
+        // Wait for entrance animation (620ms) + 14.5s + Space -> MUST still be open!
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump(const Duration(milliseconds: 14500));
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(continued, false, reason: 'Info ${info.id} auto-dismissed or closed on Space');
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(continued, false, reason: 'Info ${info.id} closed early or on Space before 15s elapsed');
+
+        // Remaining ~0.4s + 280ms reverse exit animation -> MUST auto-dismiss cleanly!
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(continued, true, reason: 'Info ${info.id} did not auto-dismiss after 15s');
       }
 
-      // Manual click closes cleanly
+      // Pause/resume countdown via lifecycle inactive/resumed & pill toggle
+      bool lifecycleContinued = false;
+      await pumpAtSize(
+        tester,
+        const Size(1280, 720),
+        Scaffold(
+          body: PedagogicalInfoOverlay(
+            key: const ValueKey('lifecycle_pause_test'),
+            info: gastroQuestInfoCards.first,
+            encounterIndex: 1,
+            onContinue: () => lifecycleContinued = true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(seconds: 5));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 15));
+      expect(lifecycleContinued, false, reason: 'Info countdown must pause when tab/app is inactive');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 9));
+      expect(lifecycleContinued, false, reason: 'Info countdown resumed from wrong remaining time');
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(lifecycleContinued, true, reason: 'Info countdown should finish after remaining 10s');
+
+      // Manual click closes early cleanly
       bool clickedContinue = false;
       await pumpAtSize(
         tester,
@@ -338,12 +374,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
       await tester.tap(find.text("Continuer l'exploration (+60 XP)"));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 100));
       expect(clickedContinue, true);
     });
 
-    testWidgets('All 8 QCM explanations fit completely without scrolling and never auto-dismiss after 15s', (tester) async {
+    testWidgets('All 8 QCM explanations fit completely without scrolling and auto-dismiss after exactly 15s', (tester) async {
       for (final q in gastroQuestQuestions) {
         bool validatedCalled = false;
         await pumpAtSize(
@@ -364,6 +400,7 @@ void main() {
         await tester.tap(targetOpt1);
         await tester.pump(const Duration(milliseconds: 120));
         await tester.tap(find.text('Valider ma réponse'));
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 750));
         expect(tester.takeException(), isNull, reason: 'Desktop explanation overflow on Q${q.id}');
         expect(find.text('Comprendre la réponse'), findsOneWidget);
@@ -378,13 +415,20 @@ void main() {
           reason: 'Q${q.id} explanation must not hide content behind a scroll view on desktop',
         );
 
-        // Wait 15 seconds + press Space -> must stay open!
-        await tester.pump(const Duration(seconds: 15));
+        // Wait 14.5 seconds + Space -> MUST still be open!
+        await tester.pump(const Duration(milliseconds: 14500));
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
         await tester.pump(const Duration(milliseconds: 100));
-        expect(validatedCalled, false, reason: 'Q${q.id} explanation auto-dismissed or closed on Space');
+        expect(validatedCalled, false, reason: 'Q${q.id} explanation closed early or on Space');
+
+        // After remaining ~0.4s + 260ms exit animation -> MUST auto-dismiss cleanly!
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(validatedCalled, true, reason: 'Q${q.id} explanation did not auto-dismiss after 15s');
 
         // Verify mobile landscape (740x340) zero overflow & zero scroll on explanation
+        bool mobCalled = false;
         await pumpAtSize(
           tester,
           const Size(740, 340),
@@ -393,7 +437,7 @@ void main() {
               key: ValueKey('exp_mob_${q.id}'),
               question: q,
               checkpointIndex: 2,
-              onAnswerValidated: (_, _) => validatedCalled = true,
+              onAnswerValidated: (_, _) => mobCalled = true,
             ),
           ),
         );
@@ -403,6 +447,7 @@ void main() {
         await tester.tap(targetOptDesk);
         await tester.pump(const Duration(milliseconds: 120));
         await tester.tap(find.text('Valider ma réponse'));
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 750));
         expect(tester.takeException(), isNull, reason: 'Mobile landscape explanation overflow on Q${q.id}');
         expect(
@@ -413,6 +458,7 @@ void main() {
           findsNothing,
           reason: 'Q${q.id} explanation must not hide content behind a scroll view on mobile landscape',
         );
+        expect(mobCalled, false);
       }
     });
 
